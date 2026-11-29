@@ -8,7 +8,9 @@ import * as grpc from "@grpc/grpc-js"
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 const resultsDir = resolve(root, process.env.INTEROP_RESULTS_DIR ?? "interop/results")
 const scenarios = process.argv.slice(2)
-const defaults = ["ci"]
+const reference = process.env.INTEROP_REFERENCE ?? "openmls"
+if (reference !== "openmls" && reference !== "mlspp") throw new Error(`Unknown INTEROP_REFERENCE: ${reference}`)
+const defaults = reference === "mlspp" ? ["ci", "extended"] : ["ci"]
 
 interface Exit {
   code: number | null
@@ -76,18 +78,20 @@ async function stop(running: Running): Promise<void> {
 
 async function main() {
   const runner = requiredPath("MLS_INTEROP_RUNNER")
-  const openmls = requiredPath("OPENMLS_INTEROP_CLIENT")
+  const referenceClient = requiredPath(reference === "mlspp" ? "MLSPP_INTEROP_CLIENT" : "OPENMLS_INTEROP_CLIENT")
   const configs = resolve(root, process.env.MLS_INTEROP_CONFIGS ?? "interop/configs")
-  await Promise.all([access(runner), access(openmls), access(configs)])
+  await Promise.all([access(runner), access(referenceClient), access(configs)])
   await mkdir(resultsDir, { recursive: true })
 
-  const openmlsPort = Number(process.env.OPENMLS_PORT ?? 50051)
+  const referencePort = Number(
+    reference === "mlspp" ? (process.env.MLSPP_PORT ?? 50052) : (process.env.OPENMLS_PORT ?? 50051),
+  )
   const tsPort = Number(process.env.TS_MLS_PORT ?? 50053)
   if (
-    [openmlsPort, tsPort].some((port) => !Number.isInteger(port) || port < 1 || port > 65535) ||
-    openmlsPort === tsPort
+    [referencePort, tsPort].some((port) => !Number.isInteger(port) || port < 1 || port > 65535) ||
+    referencePort === tsPort
   ) {
-    throw new Error("OPENMLS_PORT and TS_MLS_PORT must be distinct valid ports")
+    throw new Error("Reference and TS_MLS_PORT must be distinct valid ports")
   }
 
   const processes: Running[] = []
@@ -96,7 +100,13 @@ async function main() {
   process.once("SIGTERM", interrupt)
   try {
     const servers = [
-      launch(openmls, ["--host", "127.0.0.1", "--port", String(openmlsPort)], "openmls"),
+      launch(
+        referenceClient,
+        reference === "mlspp"
+          ? ["-live", String(referencePort)]
+          : ["--host", "127.0.0.1", "--port", String(referencePort)],
+        reference,
+      ),
       launch(process.execPath, ["--import", "tsx", "interop/src/server.ts", "-p", String(tsPort)], "ts-mls"),
     ]
     processes.push(...servers)
@@ -106,7 +116,7 @@ async function main() {
         throw new Error(`Interop server exited (${exit.error?.message ?? exit.code ?? exit.signal}); see ${server.log}`)
       }),
     )
-    await Promise.race([Promise.all([ready(openmlsPort), ready(tsPort)]), serverFailure])
+    await Promise.race([Promise.all([ready(referencePort), ready(tsPort)]), serverFailure])
 
     let total = 0
     let mixedTotal = 0
@@ -119,7 +129,7 @@ async function main() {
           runner,
           [
             "-client",
-            `127.0.0.1:${openmlsPort}`,
+            `127.0.0.1:${referencePort}`,
             "-client",
             `127.0.0.1:${tsPort}`,
             "-config",
@@ -165,7 +175,7 @@ async function main() {
         }
         total += cases.length
         mixedTotal += mixed
-        console.log(`${name}: ${cases.length} passed (${mixed} mixed OpenMLS/ts-mls assignments)`)
+        console.log(`${name}: ${cases.length} passed (${mixed} mixed ${reference}/ts-mls assignments)`)
       }
     }
     console.log(`Interop passed: ${total} cases, including ${mixedTotal} mixed assignments. Results: ${resultsDir}`)

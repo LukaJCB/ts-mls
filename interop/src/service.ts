@@ -67,8 +67,16 @@ import {
   pskStoreKey,
   type ProtoExtension,
 } from "./conversions.js"
+import { defaultClientConfig } from "../../src/clientConfig.js"
 import { ratchetTreeFromExtension } from "../../src/groupInfo.js"
 import type { RatchetTree } from "../../src/ratchetTree.js"
+
+// MLS++ uses the full uint64 range for leaf lifetimes. This policy applies only
+// to the test adapter; production callers keep the library defaults.
+const interopClientConfig = {
+  ...defaultClientConfig,
+  lifetimeConfig: { ...defaultClientConfig.lifetimeConfig, maximumTotalLifetime: (1n << 64n) - 1n },
+}
 
 const INTEROP_CIPHERSUITES = [
   ciphersuites.MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519,
@@ -98,6 +106,7 @@ const basicCredential = (identity: Uint8Array): Credential => ({
 const mlsContext = (store: Store, entry: GroupEntry): MlsContext => ({
   cipherSuite: entry.cipherSuite,
   authService: unsafeTestingAuthenticationService,
+  clientConfig: interopClientConfig,
   externalPsks: Object.fromEntries(store.psks),
 })
 
@@ -152,7 +161,7 @@ export function makeService(store: Store): grpc.UntypedServiceImplementation {
         const cipherSuite = await getCiphersuiteImpl(ciphersuiteNameFromId(req.cipher_suite))
         const keyPkg = await generateKeyPackage({ credential: basicCredential(toBytes(req.identity)), cipherSuite })
         const state = await createGroup({
-          context: { cipherSuite, authService: unsafeTestingAuthenticationService },
+          context: { cipherSuite, authService: unsafeTestingAuthenticationService, clientConfig: interopClientConfig },
           groupId: toBytes(req.group_id),
           keyPackage: keyPkg.publicPackage,
           privateKeyPackage: keyPkg.privatePackage,
@@ -198,6 +207,7 @@ export function makeService(store: Store): grpc.UntypedServiceImplementation {
           context: {
             cipherSuite: kpEntry.cipherSuite,
             authService: unsafeTestingAuthenticationService,
+            clientConfig: interopClientConfig,
             externalPsks: Object.fromEntries(store.psks),
           },
           welcome,
@@ -405,6 +415,7 @@ export function makeService(store: Store): grpc.UntypedServiceImplementation {
           context: {
             cipherSuite,
             authService: unsafeTestingAuthenticationService,
+            clientConfig: interopClientConfig,
             externalPsks: Object.fromEntries(store.psks),
           },
           groupInfo,
@@ -448,8 +459,10 @@ export function makeService(store: Store): grpc.UntypedServiceImplementation {
           privateKeyPackage: keyPkg.privatePackage,
           memberKeyPackages,
           newGroupId: toBytes(req.group_id),
+          extensions: (req.extensions ?? []).map(toGroupContextExtension),
           ratchetTreeExtension: !req.external_tree,
           wireAsPublicMessage: entry.wireAsPublicMessage,
+          leafNodePatch: req.force_path ? {} : undefined,
         })
         const newStateId = store.insertGroup({
           state: result.newState,
@@ -478,6 +491,7 @@ export function makeService(store: Store): grpc.UntypedServiceImplementation {
           context: {
             cipherSuite: kpEntry.cipherSuite,
             authService: unsafeTestingAuthenticationService,
+            clientConfig: interopClientConfig,
             externalPsks: Object.fromEntries(store.psks),
           },
           oldState: oldEntry.state,
@@ -574,6 +588,7 @@ export function makeService(store: Store): grpc.UntypedServiceImplementation {
           context: {
             cipherSuite: reinit.cipherSuite,
             authService: unsafeTestingAuthenticationService,
+            clientConfig: interopClientConfig,
             externalPsks: Object.fromEntries(store.psks),
           },
           state: reinit.suspendedState,
@@ -585,6 +600,7 @@ export function makeService(store: Store): grpc.UntypedServiceImplementation {
           extensions: reinit.suspendedState.groupActiveState.reinit.extensions,
           ratchetTreeExtension: !req.external_tree,
           wireAsPublicMessage: reinit.wireAsPublicMessage,
+          leafNodePatch: req.force_path ? {} : undefined,
         })
         const newStateId = store.insertGroup({
           state: result.newState,
@@ -616,6 +632,7 @@ export function makeService(store: Store): grpc.UntypedServiceImplementation {
         context: {
           cipherSuite: newCs,
           authService: unsafeTestingAuthenticationService,
+          clientConfig: interopClientConfig,
           externalPsks: Object.fromEntries(store.psks),
         },
         suspendedState: reinit.suspendedState,

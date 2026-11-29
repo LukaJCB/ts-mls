@@ -1,0 +1,620 @@
+{
+  "scripts": {
+    "reinit_change_ciphersuite": [
+      {
+        "action": "createGroup",
+        "actor": "alice",
+        "members": ["bob", "charlie"]
+      },
+      {
+        "action": "reinit",
+        "proposer": "alice",
+        "committer": "bob",
+        "welcomer": "charlie",
+        "members": [],
+        "changeCipherSuite": true
+      },
+      {
+        "action": "protect",
+        "actor": "alice",
+        "plaintext": "after reinit",
+        "authenticatedData": "reinit"
+      },
+      {
+        "action": "unprotect",
+        "actor": "bob",
+        "ciphertext": 2
+      }
+    ],
+    "reinit_change_group_id": [
+      {
+        "action": "createGroup",
+        "actor": "alice",
+        "members": ["bob", "charlie"]
+      },
+      {
+        "action": "reinit",
+        "proposer": "alice",
+        "committer": "bob",
+        "welcomer": "charlie",
+        "members": [],
+        "changeGroupID": true
+      },
+      {
+        "action": "protect",
+        "actor": "alice",
+        "plaintext": "after reinit",
+        "authenticatedData": "reinit"
+      },
+      {
+        "action": "unprotect",
+        "actor": "bob",
+        "ciphertext": 2
+      }
+    ],
+    "reinit_change_extensions": [
+      {
+        "action": "createGroup",
+        "actor": "alice",
+        "members": ["bob", "charlie"]
+      },
+      {
+        "action": "reinit",
+        "proposer": "alice",
+        "committer": "bob",
+        "welcomer": "charlie",
+        "members": [],
+        "extensions": [
+          {
+            "extension_type": 3,
+            "extension_data": "AAAA"
+          },
+          {
+            "extension_type": 5,
+            "extension_data": "AA=="
+          }
+        ]
+      },
+      {
+        "action": "protect",
+        "actor": "alice",
+        "plaintext": "after reinit",
+        "authenticatedData": "reinit"
+      },
+      {
+        "action": "unprotect",
+        "actor": "bob",
+        "ciphertext": 2
+      }
+    ],
+    "reinit_all_same_actor": [
+      {
+        "action": "createGroup",
+        "actor": "alice",
+        "members": ["bob", "charlie"]
+      },
+      {
+        "action": "reinit",
+        "proposer": "alice",
+        "committer": "alice",
+        "welcomer": "alice",
+        "members": ["bob", "charlie"],
+        "changeGroupID": true
+      },
+      {
+        "action": "protect",
+        "actor": "alice",
+        "plaintext": "after reinit",
+        "authenticatedData": "reinit"
+      },
+      {
+        "action": "unprotect",
+        "actor": "bob",
+        "ciphertext": 2
+      }
+    ],
+    "reinit_external_tree": [
+      {
+        "action": "createGroup",
+        "actor": "alice",
+        "members": ["bob", "charlie"]
+      },
+      {
+        "action": "reinit",
+        "proposer": "alice",
+        "committer": "bob",
+        "welcomer": "charlie",
+        "members": [],
+        "changeGroupID": true,
+        "externalTree": true
+      },
+      {
+        "action": "protect",
+        "actor": "alice",
+        "plaintext": "after reinit",
+        "authenticatedData": "reinit"
+      },
+      {
+        "action": "unprotect",
+        "actor": "bob",
+        "ciphertext": 2
+      }
+    ],
+    "reinit_force_path": [
+      {
+        "action": "createGroup",
+        "actor": "alice",
+        "members": ["bob", "charlie"]
+      },
+      {
+        "action": "reinit",
+        "proposer": "alice",
+        "committer": "bob",
+        "welcomer": "charlie",
+        "members": [],
+        "changeGroupID": true,
+        "forcePath": true
+      },
+      {
+        "action": "protect",
+        "actor": "alice",
+        "plaintext": "after reinit",
+        "authenticatedData": "reinit"
+      },
+      {
+        "action": "unprotect",
+        "actor": "bob",
+        "ciphertext": 2
+      }
+    ],
+    "branch_base": [
+      {
+        "action": "createGroup",
+        "actor": "alice",
+        "members": ["bob", "charlie"]
+      },
+      {
+        "action": "branch",
+        "actor": "alice",
+        "members": ["bob", "charlie"]
+      },
+      {
+        "action": "protect",
+        "actor": "alice",
+        "plaintext": "after branch",
+        "authenticatedData": "branch"
+      },
+      {
+        "action": "unprotect",
+        "actor": "bob",
+        "ciphertext": 2
+      }
+    ],
+    "branch_with_extensions": [
+      {
+        "action": "createGroup",
+        "actor": "alice",
+        "members": ["bob", "charlie"]
+      },
+      {
+        "action": "branch",
+        "actor": "alice",
+        "members": ["bob", "charlie"],
+        "extensions": [
+          {
+            "extension_type": 3,
+            "extension_data": "AAAA"
+          },
+          {
+            "extension_type": 5,
+            "extension_data": "AA=="
+          }
+        ]
+      },
+      {
+        "action": "protect",
+        "actor": "alice",
+        "plaintext": "after branch",
+        "authenticatedData": "branch"
+      },
+      {
+        "action": "unprotect",
+        "actor": "bob",
+        "ciphertext": 2
+      }
+    ],
+    "branch_external_tree": [
+      {
+        "action": "createGroup",
+        "actor": "alice",
+        "members": ["bob", "charlie"]
+      },
+      {
+        "action": "branch",
+        "actor": "alice",
+        "members": ["bob", "charlie"],
+        "external_tree": true
+      },
+      {
+        "action": "protect",
+        "actor": "alice",
+        "plaintext": "after branch",
+        "authenticatedData": "branch"
+      },
+      {
+        "action": "unprotect",
+        "actor": "bob",
+        "ciphertext": 2
+      }
+    ],
+    "branch_force_path": [
+      {
+        "action": "createGroup",
+        "actor": "alice",
+        "members": ["bob", "charlie"]
+      },
+      {
+        "action": "branch",
+        "actor": "alice",
+        "members": ["bob", "charlie"],
+        "force_path": true
+      },
+      {
+        "action": "protect",
+        "actor": "alice",
+        "plaintext": "after branch",
+        "authenticatedData": "branch"
+      },
+      {
+        "action": "unprotect",
+        "actor": "bob",
+        "ciphertext": 2
+      }
+    ],
+    "joiner_signed_add": [
+      {
+        "action": "createGroup",
+        "actor": "alice"
+      },
+      {
+        "action": "newMemberAddProposal",
+        "actor": "alice",
+        "joiner": "bob"
+      },
+      {
+        "action": "fullCommit",
+        "actor": "alice",
+        "byReference": [1],
+        "joiners": ["bob"]
+      }
+    ],
+    "external_add": [
+      {
+        "action": "createGroup",
+        "actor": "alice",
+        "members": []
+      },
+      {
+        "action": "addExternalSigner",
+        "actor": "alice",
+        "signer": "ds"
+      },
+      {
+        "action": "fullCommit",
+        "actor": "alice",
+        "byReference": [1],
+        "members": []
+      },
+      {
+        "action": "createKeyPackage",
+        "actor": "charlie"
+      },
+      {
+        "action": "externalSignerProposal",
+        "actor": "ds",
+        "member": "alice",
+        "description": {
+          "proposalType": "add",
+          "keyPackage": 3
+        }
+      },
+      {
+        "action": "fullCommit",
+        "actor": "alice",
+        "byReference": [4],
+        "members": [],
+        "joiners": ["charlie"]
+      }
+    ],
+    "external_remove": [
+      {
+        "action": "createGroup",
+        "actor": "alice",
+        "members": ["bob"]
+      },
+      {
+        "action": "addExternalSigner",
+        "actor": "alice",
+        "signer": "ds"
+      },
+      {
+        "action": "fullCommit",
+        "actor": "alice",
+        "byReference": [1],
+        "members": ["bob"]
+      },
+      {
+        "action": "externalSignerProposal",
+        "actor": "ds",
+        "member": "alice",
+        "description": {
+          "proposalType": "remove",
+          "removed": "bob"
+        }
+      },
+      {
+        "action": "fullCommit",
+        "actor": "alice",
+        "byReference": [3],
+        "members": []
+      }
+    ],
+    "external_psk": [
+      {
+        "action": "createGroup",
+        "actor": "alice",
+        "members": ["bob"]
+      },
+      {
+        "action": "installExternalPSK",
+        "clients": ["alice", "bob"]
+      },
+      {
+        "action": "addExternalSigner",
+        "actor": "alice",
+        "signer": "ds"
+      },
+      {
+        "action": "fullCommit",
+        "actor": "alice",
+        "byReference": [2],
+        "members": ["bob"]
+      },
+      {
+        "action": "externalSignerProposal",
+        "actor": "ds",
+        "member": "alice",
+        "description": {
+          "proposalType": "externalPSK",
+          "pskID": 1
+        }
+      },
+      {
+        "action": "fullCommit",
+        "actor": "alice",
+        "byReference": [4],
+        "members": ["bob"]
+      }
+    ],
+    "resumption_psk": [
+      {
+        "action": "createGroup",
+        "actor": "alice",
+        "members": ["bob"]
+      },
+      {
+        "action": "fullCommit",
+        "actor": "alice",
+        "members": ["bob"]
+      },
+      {
+        "action": "fullCommit",
+        "actor": "alice",
+        "members": ["bob"]
+      },
+      {
+        "action": "resumptionPSKProposal",
+        "epochID": 1,
+        "actor": "alice"
+      },
+      {
+        "action": "resumptionPSKProposal",
+        "epochID": 2,
+        "actor": "bob"
+      },
+      {
+        "action": "fullCommit",
+        "actor": "alice",
+        "byReference": [3, 4],
+        "byValue": [
+          {
+            "proposalType": "resumptionPSK",
+            "epochID": 3
+          }
+        ],
+        "members": ["bob"],
+        "force_path": true
+      },
+      {
+        "action": "resumptionPSKProposal",
+        "epochID": 2,
+        "actor": "alice"
+      },
+      {
+        "action": "resumptionPSKProposal",
+        "epochID": 3,
+        "actor": "bob"
+      },
+      {
+        "action": "fullCommit",
+        "actor": "alice",
+        "byReference": [6, 7],
+        "byValue": [
+          {
+            "proposalType": "resumptionPSK",
+            "epochID": 4
+          }
+        ],
+        "members": ["bob"],
+        "force_path": true
+      }
+    ],
+    "group_context_extensions": [
+      {
+        "action": "createGroup",
+        "actor": "alice",
+        "members": ["bob"]
+      },
+      {
+        "action": "groupContextExtensionsProposal",
+        "actor": "alice",
+        "extensions": [
+          {
+            "extension_type": 3,
+            "extension_data": "AAAA"
+          },
+          {
+            "extension_type": 5,
+            "extension_data": "AA=="
+          }
+        ]
+      },
+      {
+        "action": "fullCommit",
+        "actor": "alice",
+        "byReference": [1],
+        "members": ["bob"]
+      },
+      {
+        "action": "groupContextExtensionsProposal",
+        "actor": "bob",
+        "extensions": []
+      },
+      {
+        "action": "fullCommit",
+        "actor": "alice",
+        "byReference": [3],
+        "members": ["bob"]
+      },
+      {
+        "action": "fullCommit",
+        "actor": "alice",
+        "byValue": [
+          {
+            "proposalType": "groupContextExtensions",
+            "extensions": [
+              {
+                "extension_type": 3,
+                "extension_data": "AAAA"
+              }
+            ]
+          }
+        ],
+        "members": ["bob"]
+      }
+    ],
+    "multiple_external": [
+      {
+        "action": "createGroup",
+        "actor": "alice",
+        "members": []
+      },
+      {
+        "action": "installExternalPSK",
+        "clients": ["alice"]
+      },
+      {
+        "action": "installExternalPSK",
+        "clients": ["alice"]
+      },
+      {
+        "action": "addExternalSigner",
+        "actor": "alice",
+        "signer": "ds1"
+      },
+      {
+        "action": "fullCommit",
+        "actor": "alice",
+        "byReference": [3],
+        "members": []
+      },
+      {
+        "action": "addExternalSigner",
+        "actor": "alice",
+        "signer": "ds2"
+      },
+      {
+        "action": "fullCommit",
+        "actor": "alice",
+        "byReference": [5],
+        "members": []
+      },
+      {
+        "action": "externalSignerProposal",
+        "actor": "ds1",
+        "member": "alice",
+        "description": {
+          "proposalType": "externalPSK",
+          "pskID": 1
+        }
+      },
+      {
+        "action": "externalSignerProposal",
+        "actor": "ds2",
+        "member": "alice",
+        "description": {
+          "proposalType": "externalPSK",
+          "pskID": 2
+        }
+      },
+      {
+        "action": "fullCommit",
+        "actor": "alice",
+        "byReference": [7, 8],
+        "members": []
+      }
+    ],
+    "external_reinit": [
+      {
+        "action": "createGroup",
+        "actor": "alice",
+        "members": ["bob"]
+      },
+      {
+        "action": "addExternalSigner",
+        "actor": "alice",
+        "signer": "ds"
+      },
+      {
+        "action": "fullCommit",
+        "actor": "alice",
+        "byReference": [1],
+        "members": ["bob"]
+      },
+      {
+        "action": "externalSignerProposal",
+        "actor": "ds",
+        "member": "alice",
+        "description": {
+          "proposalType": "reinit",
+          "changeGroupID": true,
+          "changeCipherSuite": true,
+          "extensions": [
+            {
+              "extension_type": 3,
+              "extension_data": "AAAA"
+            }
+          ]
+        }
+      },
+      {
+        "action": "reinit",
+        "externalReinitProposal": 3,
+        "committer": "alice",
+        "welcomer": "bob",
+        "members": [],
+        "forcePath": true
+      }
+    ]
+  }
+}
