@@ -30,6 +30,7 @@ import { nodeToLeafIndex, toNodeIndex } from "../../src/treemath.js"
 import { defaultProposalTypes } from "../../src/defaultProposalType.js"
 import { defaultExtensionTypes } from "../../src/defaultExtensionType.js"
 import { defaultCredentialTypes } from "../../src/defaultCredentialType.js"
+import { defaultCapabilities } from "../../src/defaultCapabilities.js"
 import { leafNodeSources } from "../../src/leafNodeSource.js"
 import { nodeTypes } from "../../src/nodeType.js"
 import { encode } from "../../src/codec/tlsEncoder.js"
@@ -107,6 +108,57 @@ async function resignPublicCommitWithProposals(
 
 describe("Ratchet Tree Validation", () => {
   const suites = Object.keys(ciphersuites)
+
+  test.concurrent.each([
+    { name: "accepts exactly the credential types in use", supported: [[1], [1]], valid: true },
+    {
+      name: "accepts additional commonly supported credential types",
+      supported: [
+        [1, 2],
+        [1, 2],
+      ],
+      valid: true,
+    },
+    {
+      name: "accepts different capabilities with a shared supported credential",
+      supported: [[1, 2], [1]],
+      valid: true,
+    },
+    { name: "rejects credential types unsupported by one member", supported: [[1], [2]], valid: false },
+  ])("$name", async ({ supported, valid }) => {
+    const impl = await getCiphersuiteImpl("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519")
+    const context = { cipherSuite: impl, authService: unsafeTestingAuthenticationService }
+    const makeMember = (identity: string, credentials: number[]) =>
+      generateKeyPackage({
+        credential: { credentialType: defaultCredentialTypes.basic, identity: new TextEncoder().encode(identity) },
+        capabilities: { ...defaultCapabilities(), credentials },
+        cipherSuite: impl,
+      })
+    const [alice, bob] = await Promise.all([makeMember("alice", supported[0]!), makeMember("bob", supported[1]!)])
+    const group = await createGroup({
+      context,
+      groupId: new TextEncoder().encode("credential-capabilities"),
+      keyPackage: alice.publicPackage,
+      privateKeyPackage: alice.privatePackage,
+    })
+    const tree: RatchetTree = [
+      { nodeType: nodeTypes.leaf, leaf: alice.publicPackage.leafNode },
+      undefined,
+      { nodeType: nodeTypes.leaf, leaf: bob.publicPackage.leafNode },
+    ]
+    const treeHash = await treeHashRoot(tree, impl.hash)
+    const error = await validateRatchetTree(
+      tree,
+      { ...group.groupContext, treeHash },
+      defaultLifetimeConfig,
+      context.authService,
+      treeHash,
+      impl,
+    )
+    if (valid) expect(error).toBeUndefined()
+    else
+      expect(error).toEqual(new ValidationError("LeafNode has credential that is not supported by member of the group"))
+  })
 
   test.concurrent.each(suites)("structural integrity %s", async (cs) => {
     await testStructuralIntegrity(cs as CiphersuiteName)

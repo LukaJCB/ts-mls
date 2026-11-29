@@ -63,6 +63,7 @@ export async function validateRatchetTree(
   const hpkeKeys = new Set<string>()
   const signatureKeys = new Set<string>()
   const credentialTypes = new Set<number>()
+  let commonCredentialTypes: Set<number> | undefined
 
   const requiredCapabilities = findExtension(defaultExtensionTypes.required_capabilities, groupContext.extensions)
 
@@ -86,6 +87,15 @@ export async function validateRatchetTree(
       else signatureKeys.add(signatureKey)
 
       credentialTypes.add(n.leaf.credential.credentialType)
+
+      const supported = n.leaf.capabilities.credentials
+      if (commonCredentialTypes === undefined) {
+        commonCredentialTypes = new Set(supported)
+      } else {
+        for (const type of commonCredentialTypes) {
+          if (!supported.includes(type)) commonCredentialTypes.delete(type)
+        }
+      }
 
       const err =
         n.leaf.leafNodeSource === leafNodeSources.key_package
@@ -140,14 +150,8 @@ export async function validateRatchetTree(
     return new ValidationError(`Could not validate credentials: ${authResult.error}`)
   }
 
-  //TODO instead of traversing the entire tree twice we could just collect the capabilities in the prior iteration and ensure the intersection is valid?
-  for (const n of tree) {
-    if (n?.nodeType === nodeTypes.leaf) {
-      for (const credentialType of credentialTypes) {
-        if (!n.leaf.capabilities.credentials.includes(credentialType))
-          return new ValidationError("LeafNode has credential that is not supported by member of the group")
-      }
-    }
+  if (commonCredentialTypes === undefined || !isSubsetOf(credentialTypes, commonCredentialTypes)) {
+    return new ValidationError("LeafNode has credential that is not supported by member of the group")
   }
 
   const parentHashesVerified = await verifyParentHashes(tree, cs.hash, cache)
@@ -156,6 +160,15 @@ export async function validateRatchetTree(
 
   if (!constantTimeEqual(treeHash, await treeHashRoot(tree, cs.hash, cache)))
     return new ValidationError("Unable to verify tree hash")
+}
+
+function isSubsetOf<T>(values: ReadonlySet<T>, allowed: ReadonlySet<T>): boolean {
+  if (values.size > allowed.size) return false
+
+  for (const value of values) {
+    if (!allowed.has(value)) return false
+  }
+  return true
 }
 
 export function throwIfDefined(err: MlsError | undefined): void {
