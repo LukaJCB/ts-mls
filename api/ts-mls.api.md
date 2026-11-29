@@ -129,6 +129,12 @@ export const ciphersuites: {
     readonly MLS_256_MLKEM1024_CHACHA20POLY1305_SHA512_MLDSA87: 61456;
     readonly MLS_256_XWING_AES256GCM_SHA512_MLDSA87: 61457;
     readonly MLS_256_XWING_CHACHA20POLY1305_SHA512_MLDSA87: 61458;
+    readonly MLS_256_XWING_AES128GCM_SHA256_Ed25519: 61459;
+    readonly MLS_256_XWING_CHACHA20POLY1305_SHA256_Ed25519: 61460;
+    readonly MLS_256_XWING_AES128GCM_SHA256_MLDSA44: 61461;
+    readonly MLS_256_XWING_CHACHA20POLY1305_SHA256_MLDSA44: 61462;
+    readonly MLS_256_XWING_AES256GCM_SHA256_MLDSA65: 61463;
+    readonly MLS_256_XWING_CHACHA20POLY1305_SHA256_MLDSA65: 61464;
 };
 
 // @public (undocumented)
@@ -1735,7 +1741,7 @@ export interface Signature {
 }
 
 // @public (undocumented)
-export type SignatureAlgorithm = "Ed25519" | "Ed448" | "P256" | "P384" | "P521" | "ML-DSA-87";
+export type SignatureAlgorithm = "Ed25519" | "Ed448" | "P256" | "P384" | "P521" | "ML-DSA-87" | "ML-DSA-65" | "ML-DSA-44";
 
 // @public (undocumented)
 export interface SignatureKeyPair {
