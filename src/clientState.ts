@@ -654,7 +654,7 @@ export async function applyProposals(
 
   const newExtensions = processedProposals.leafValidation.groupContextExtensions?.groupContextExtensions
 
-  const addedLeafNodes = await applyTreeMutations(mutableTree, processedProposals)
+  const { addedLeafNodes, updatedLeaves, removedLeaves } = applyTreeMutations(mutableTree, processedProposals)
 
   const selfRemoved = processedProposals.leafValidation.removals.has(toLeafIndex(state.privatePath.leafIndex))
 
@@ -664,13 +664,6 @@ export async function applyProposals(
       const t = proposal.proposalType
       return t !== defaultProposalTypes.add && t !== defaultProposalTypes.psk && t !== defaultProposalTypes.reinit
     })
-
-  //TODO we could gather all of these in applyTreeMutations?
-  const updatedLeaves: LeafIndex[] = [
-    ...processedProposals.leafValidation.leafChanges.keys(),
-    ...addedLeafNodes.map(([leafIndex]) => leafIndex),
-  ]
-  const removedLeaves: LeafIndex[] = [...processedProposals.leafValidation.removals]
 
   const proposalsData: ApplyProposalsData = await deriveProposalsData(
     processedProposals,
@@ -1052,28 +1045,40 @@ async function importSecret(privateKey: Uint8Array, kemOutput: Uint8Array, cs: C
   )
 }
 
-async function applyTreeMutations(
+function applyTreeMutations(
   mutableTree: RatchetTree,
   grouped: PreprocessedProposals,
-): Promise<[LeafIndex, KeyPackage][]> {
+): {
+  addedLeafNodes: [LeafIndex, KeyPackage][]
+  updatedLeaves: LeafIndex[]
+  removedLeaves: LeafIndex[]
+} {
+  const updatedLeaves: LeafIndex[] = []
+  const removedLeaves: LeafIndex[] = []
+
   for (const [leafIndex, proposal] of grouped.leafValidation.leafChanges) {
+    // The committer's leaf is applied with the UpdatePath but still counts as changed
+    updatedLeaves.push(leafIndex)
     if (leafIndex !== grouped.committerLeafIndex) {
       updateLeafNodeMutable(mutableTree, proposal.newLeafNode, leafToNodeIndex(leafIndex))
     }
   }
 
-  grouped.leafValidation.removals.forEach((removed) => {
-    removeLeafNodeMutable(mutableTree, toLeafIndex(removed))
-  })
+  for (const removed of grouped.leafValidation.removals) {
+    removeLeafNodeMutable(mutableTree, removed)
+    removedLeaves.push(removed)
+  }
 
-  const addedLNs = new Array<[LeafIndex, KeyPackage]>(grouped.leafValidation.adds.length)
+  const addedLeafNodes = new Array<[LeafIndex, KeyPackage]>(grouped.leafValidation.adds.length)
 
   for (const [index, add] of grouped.leafValidation.adds.entries()) {
     const leafNodeIndex = addLeafNodeMutable(mutableTree, add.keyPackage.leafNode)
-    addedLNs[index] = [nodeToLeafIndex(leafNodeIndex), add.keyPackage]
+    const leafIndex = nodeToLeafIndex(leafNodeIndex)
+    addedLeafNodes[index] = [leafIndex, add.keyPackage]
+    updatedLeaves.push(leafIndex)
   }
 
-  return addedLNs
+  return { addedLeafNodes, updatedLeaves, removedLeaves }
 }
 
 export async function processProposal(
