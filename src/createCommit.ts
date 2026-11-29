@@ -44,7 +44,6 @@ import { nodeTypes } from "./nodeType.js"
 import {
   RatchetTree,
   ratchetTreeEncoder,
-  getCredentialFromLeafIndex,
   getSignaturePublicKeyFromLeafIndex,
   removeLeafNodeMutable,
   addLeafNodeMutable,
@@ -644,16 +643,6 @@ export async function joinGroupExternal(params: {
   )
 
   const signaturePublicKey = getSignaturePublicKeyFromLeafIndex(mutableTree, toLeafIndex(groupInfo.signer))
-
-  const signerCredential = getCredentialFromLeafIndex(mutableTree, toLeafIndex(groupInfo.signer))
-
-  //todo should this be batched with the rest of the ratchetTree?
-  const credentialVerified = await authService.validateCredentialBatch([
-    [{ credential: signerCredential, signaturePublicKey }],
-  ])
-
-  if (credentialVerified.kind === "error")
-    throw new ValidationError(`Could not validate credential: ${credentialVerified.error}`)
 
   const groupInfoSignatureVerified = await verifyGroupInfoSignature(groupInfo, signaturePublicKey, cs.signature)
 
