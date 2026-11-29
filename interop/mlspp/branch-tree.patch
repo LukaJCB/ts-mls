@@ -1,0 +1,12 @@
+diff --git a/cmd/interop/src/mls_client_impl.cpp b/cmd/interop/src/mls_client_impl.cpp
+index b69351b..de60b6d 100644
+--- a/cmd/interop/src/mls_client_impl.cpp
++++ b/cmd/interop/src/mls_client_impl.cpp
+@@ -1572 +1572,2 @@ MLSClientImpl::create_branch(CachedState& entry,
++  const auto tree = next.tree();
+   const auto next_id = store_state(std::move(next), entry.encrypt_handshake);
+@@ -1579,3 +1580,3 @@ MLSClientImpl::create_branch(CachedState& entry,
+     auto ratchet_tree =
+-      bytes_to_string(MLS_NAMESPACE::tls::marshal(next.tree()));
++      bytes_to_string(MLS_NAMESPACE::tls::marshal(tree));
+     response->set_ratchet_tree(ratchet_tree);
