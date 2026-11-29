@@ -68,7 +68,7 @@ async function validateLeafNodeCommon(leafNode: LeafNode, requiredCapabilities: 
  *
  * This doesn't need to be called when a commit is being created!
  */
-async function validateLeafNodeKeyPackage(
+export async function validateLeafNodeKeyPackage(
   leafNode: LeafNodeKeyPackage,
   requiredCapabilities: RequiredCapabilities | undefined,
   sentByClient: boolean,

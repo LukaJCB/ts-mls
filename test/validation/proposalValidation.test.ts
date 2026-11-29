@@ -173,22 +173,16 @@ describe("Proposal Validation", () => {
       }
 
       const authService: AuthenticationService = {
-        async validateCredential(c, _pk) {
-          if (
-            c.credentialType === defaultCredentialTypes.basic &&
-            isDefaultCredential(c) &&
-            constantTimeEqual(c.identity, badCredential.identity)
-          ) {
-            console.log(c)
-            return { kind: "error", error: "error" }
+        async validateCredentialBatch(batches) {
+          for (const { credential } of batches.flat()) {
+            if (
+              isDefaultCredential(credential) &&
+              credential.credentialType === defaultCredentialTypes.basic &&
+              constantTimeEqual(credential.identity, badCredential.identity)
+            )
+              return { kind: "error", error: "error" }
           }
           return { kind: "ok" }
-        },
-        async validateSuccessorCredential(_oldCredential, _newCredential) {
-          return { kind: "error", error: "error" }
-        },
-        async validateCredentialBatch(_batch) {
-          return { kind: "error", error: "error" }
         },
         batchSize: 32,
       }
@@ -217,19 +211,10 @@ describe("Proposal Validation", () => {
     })
 
     const authServiceEdward: AuthenticationService = {
-      async validateCredential(c, _pk) {
-        if (
-          c.credentialType === defaultCredentialTypes.basic &&
-          isDefaultCredential(c) &&
-          constantTimeEqual(c.identity, edwardCredential.identity)
-        )
-          return { kind: "error", error: "error" }
-        return { kind: "ok" }
-      },
-      async validateSuccessorCredential(_oldCredential, _newCredential) {
-        return { kind: "error", error: "error" }
-      },
-      async validateCredentialBatch(_batch) {
+      async validateCredentialBatch(batches) {
+        expect(batches).toStrictEqual([
+          [{ credential: edwardCredential, signaturePublicKey: edward.publicPackage.leafNode.signaturePublicKey }],
+        ])
         return { kind: "error", error: "error" }
       },
       batchSize: 32,

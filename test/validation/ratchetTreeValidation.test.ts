@@ -193,63 +193,111 @@ async function testAuthenticationBatching(cipherSuite: CiphersuiteName) {
 
   const groupInfo = await createGroupInfoWithExternalPubAndRatchetTree(aliceGroup, [], impl)
   const tree = ratchetTreeFromExtension(groupInfo)!
-  let individualCalls = 0
-  const batches: number[] = []
+  for (const batchSize of [1, 2]) {
+    const batches: number[] = []
+    const batchedAuthService: AuthenticationService = {
+      async validateCredentialBatch(batch) {
+        expect(batch.flat()).toStrictEqual([
+          {
+            credential: alice.publicPackage.leafNode.credential,
+            signaturePublicKey: alice.publicPackage.leafNode.signaturePublicKey,
+          },
+          {
+            credential: bob.publicPackage.leafNode.credential,
+            signaturePublicKey: bob.publicPackage.leafNode.signaturePublicKey,
+          },
+        ])
+        batches.push(...batch.map((n) => n.length))
+        return { kind: "ok" }
+      },
+      batchSize,
+    }
 
-  const batchedAuthService: AuthenticationService = {
-    async validateCredential() {
-      individualCalls++
-      return { kind: "ok" }
-    },
-    async validateSuccessorCredential() {
-      return { kind: "ok" }
-    },
-    async validateCredentialBatch(batch) {
-      batches.push(...batch.map((n) => n.length))
-      return { kind: "ok" }
-    },
-    batchSize: 2,
-  }
+    await expect(
+      validateRatchetTree(
+        tree,
+        groupInfo.groupContext,
+        defaultLifetimeConfig,
+        batchedAuthService,
+        groupInfo.groupContext.treeHash,
+        impl,
+      ),
+    ).resolves.toBeUndefined()
+    expect(batches).toEqual(batchSize === 1 ? [1, 1] : [2])
 
-  await expect(
-    validateRatchetTree(
+    const rejectedBatchAuthService: AuthenticationService = {
+      ...batchedAuthService,
+      async validateCredentialBatch() {
+        return { kind: "error", error: "unavailable" }
+      },
+    }
+
+    const error = await validateRatchetTree(
       tree,
       groupInfo.groupContext,
       defaultLifetimeConfig,
-      batchedAuthService,
+      rejectedBatchAuthService,
       groupInfo.groupContext.treeHash,
       impl,
-    ),
-  ).resolves.toBeUndefined()
-  expect(individualCalls).toBe(0)
-  expect(batches).toEqual([2])
-
-  const rejectedBatchAuthService: AuthenticationService = {
-    ...batchedAuthService,
-    async validateCredentialBatch() {
-      return { kind: "error", error: "unavailable" }
-    },
+    )
+    expect(error).toEqual(new ValidationError("Could not validate credentials: unavailable"))
   }
-
-  const err1 = await validateRatchetTree(
-    tree,
-    groupInfo.groupContext,
-    defaultLifetimeConfig,
-    rejectedBatchAuthService,
-    groupInfo.groupContext.treeHash,
-    impl,
-  )
-  expect(err1).toEqual(new ValidationError("Could not validate credentials: unavailable"))
 
   const err2 = await validateRatchetTree(
     tree,
     groupInfo.groupContext,
     defaultLifetimeConfig,
-    { ...batchedAuthService, batchSize: 0 },
+    { ...unsafeTestingAuthenticationService, batchSize: 0 },
     groupInfo.groupContext.treeHash,
     impl,
   )
   expect(err2).toEqual(new UsageError("batchSize should not be less than 1"))
+
+  let signerChecks = 0
+  const rejectSigner: AuthenticationService = {
+    batchSize: 1,
+    async validateCredentialBatch(batches) {
+      if (batches.flat().length === 1) {
+        expect(batches).toStrictEqual([
+          [
+            {
+              credential: alice.publicPackage.leafNode.credential,
+              signaturePublicKey: alice.publicPackage.leafNode.signaturePublicKey,
+            },
+          ],
+        ])
+        signerChecks++
+        return { kind: "error", error: "signer rejected" }
+      }
+      return { kind: "ok" }
+    },
+  }
+
+  await expect(
+    joinGroup({
+      context: { cipherSuite: impl, authService: rejectSigner },
+      welcome: addBobCommit.welcome!.welcome,
+      keyPackage: bob.publicPackage,
+      privateKeys: bob.privatePackage,
+      ratchetTree: tree,
+    }),
+  ).rejects.toThrow(new ValidationError("Could not validate credential: signer rejected"))
+
+  const charlie = await generateDefaultKeyPackage(
+    { credentialType: defaultCredentialTypes.basic, identity: new TextEncoder().encode("charlie") },
+    impl,
+  )
+  await expect(
+    joinGroupExternal({
+      context: { cipherSuite: impl, authService: rejectSigner },
+      groupInfo,
+      resync: false,
+      keyPackage: charlie.publicPackage,
+      privateKeys: charlie.privatePackage,
+      tree,
+    }),
+  ).rejects.toThrow(new ValidationError("Could not validate credential: signer rejected"))
+  expect(signerChecks).toBe(2)
 }
 
 async function testStructuralIntegrity(cipherSuite: CiphersuiteName) {
@@ -1002,12 +1050,6 @@ async function testInvalidCredential(cipherSuite: CiphersuiteName) {
 
   // create an auth service that rejects all credentials
   const badAuthService: AuthenticationService = {
-    async validateCredential(_c, _k) {
-      return { kind: "error", error: "error" }
-    },
-    async validateSuccessorCredential(_oldCredential, _newCredential) {
-      return { kind: "error", error: "error" }
-    },
     async validateCredentialBatch(_batch) {
       return { kind: "error", error: "error" }
     },

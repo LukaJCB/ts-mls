@@ -5,13 +5,11 @@ The exact construction is out of scope for this library, but ts-mls provides an 
 For more information on the requirements of the Authentication Service, please check [RFC 9750](https://www.ietf.org/rfc/rfc9750.html).
 The RFC defines a number of steps at which credentials need to be authenticated, however you do not need to be concerned with when to authenticate the credentials, because the library takes care for of that for you.
 All you need to define is how to interact with the Authentication Service and then pass it along to the various ts-mls functions.
-The Authentication Service interface defines three validation functions: `validateCredential`, `validateSuccessorCredential`, and `validateCredentialBatch`. Each returns an `AuthenticationResult`: return `{ kind: "ok" }` when validation succeeds, or `{ kind: "error", error: "..." }` when it fails.
+The Authentication Service interface defines one validation function, `validateCredentialBatch`. It returns an `AuthenticationResult`: return `{ kind: "ok" }` when validation succeeds, or `{ kind: "error", error: "..." }` when it fails.
 
-The `validateCredential` function validates a credential and its signature public key.
-The `validateSuccessorCredential` function receives both the old and new credential/public-key pairs. It must validate the new binding and ensure that it is a valid continuation of the old binding.
-The `validateCredentialBatch` function receives an array of batches (`CredentialBatchItem[][]`). Each item contains a `credential`, a `signaturePublicKey`, and optionally an `oldCredential` containing the previous credential/public-key pair. When `oldCredential` is present, the batch implementation must perform the same successor validation as `validateSuccessorCredential`, not just authenticate the new credential independently. Return success only if every item in every batch is valid.
+The function receives an array of batches (`CredentialBatchItem[][]`). Each item contains a `credential`, a `signaturePublicKey`, and optionally an `oldCredential` containing the previous credential/public-key pair. Validate each credential/public-key binding. When `oldCredential` is present, also ensure that the new binding is a valid continuation of the old binding. Return success only if every item in every batch is valid.
 
-`batchSize` must be at least 1 and controls the maximum number of items in each inner batch. Implement all three methods consistently: proposal and commit validation use the batch method even for a single item, while other validation paths can use the individual methods.
+`batchSize` must be at least 1 and controls the maximum number of items in each inner batch. All authentication uses this method, including checks of a single credential, which are passed as `[[item]]`.
 
 Below is an example of how one might construct an Authentication Service client that makes HTTP calls for authenticating credentials:
 
@@ -71,20 +69,6 @@ export class AuthenticationServiceClient implements AuthenticationService {
     }
 
     return valid === true ? { kind: "ok" } : { kind: "error", error: error ?? "Credential validation was rejected" }
-  }
-
-  async validateCredential(credential: Credential, signaturePublicKey: Uint8Array): Promise<AuthenticationResult> {
-    return this.validate("/credentials/validate", this.serializeCredential({ credential, signaturePublicKey }))
-  }
-
-  async validateSuccessorCredential(
-    oldCredential: CredentialWithKey,
-    newCredential: CredentialWithKey,
-  ): Promise<AuthenticationResult> {
-    return this.validate("/credentials/validate-successor", {
-      oldCredential: this.serializeCredential(oldCredential),
-      newCredential: this.serializeCredential(newCredential),
-    })
   }
 
   async validateCredentialBatch(batches: CredentialBatchItem[][]): Promise<AuthenticationResult> {

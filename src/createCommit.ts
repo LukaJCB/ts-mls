@@ -647,7 +647,10 @@ export async function joinGroupExternal(params: {
 
   const signerCredential = getCredentialFromLeafIndex(mutableTree, toLeafIndex(groupInfo.signer))
 
-  const credentialVerified = await authService.validateCredential(signerCredential, signaturePublicKey)
+  //todo should this be batched with the rest of the ratchetTree?
+  const credentialVerified = await authService.validateCredentialBatch([
+    [{ credential: signerCredential, signaturePublicKey }],
+  ])
 
   if (credentialVerified.kind === "error")
     throw new ValidationError(`Could not validate credential: ${credentialVerified.error}`)

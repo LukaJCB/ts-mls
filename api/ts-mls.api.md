@@ -29,11 +29,7 @@ export interface AuthenticationService {
     // (undocumented)
     batchSize: number;
     // (undocumented)
-    validateCredential(credential: Credential_2, signaturePublicKey: Uint8Array): Promise<AuthenticationResult>;
-    // (undocumented)
     validateCredentialBatch(batches: CredentialBatchItem[][]): Promise<AuthenticationResult>;
-    // (undocumented)
-    validateSuccessorCredential(oldCredential: CredentialWithKey, newCredential: CredentialWithKey): Promise<AuthenticationResult>;
 }
 
 // @public (undocumented)
