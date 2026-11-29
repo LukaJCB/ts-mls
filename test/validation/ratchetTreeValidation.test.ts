@@ -40,6 +40,7 @@ import { protectPublicMessage } from "../../src/messageProtectionPublic.js"
 import { contentTypes } from "../../src/contentType.js"
 import { MlsFramedMessage, MlsPublicMessage } from "../../src/message.js"
 import { proposalOrRefTypes } from "../../src/proposalOrRefType.js"
+import { fastEqual } from "../../src/util/byteArray.js"
 
 type CommitContext = MlsContext & { state: ClientState }
 
@@ -257,15 +258,16 @@ async function testAuthenticationBatching(cipherSuite: CiphersuiteName) {
   const rejectSigner: AuthenticationService = {
     batchSize: 1,
     async validateCredentialBatch(batches) {
-      if (batches.flat().length === 1) {
-        expect(batches).toStrictEqual([
-          [
-            {
-              credential: alice.publicPackage.leafNode.credential,
-              signaturePublicKey: alice.publicPackage.leafNode.signaturePublicKey,
-            },
-          ],
-        ])
+      const signer = batches
+        .flat()
+        .find(({ signaturePublicKey }) =>
+          fastEqual(signaturePublicKey, alice.publicPackage.leafNode.signaturePublicKey),
+        )
+      if (signer !== undefined) {
+        expect(signer).toStrictEqual({
+          credential: alice.publicPackage.leafNode.credential,
+          signaturePublicKey: alice.publicPackage.leafNode.signaturePublicKey,
+        })
         signerChecks++
         return { kind: "error", error: "signer rejected" }
       }
@@ -281,7 +283,7 @@ async function testAuthenticationBatching(cipherSuite: CiphersuiteName) {
       privateKeys: bob.privatePackage,
       ratchetTree: tree,
     }),
-  ).rejects.toThrow(new ValidationError("Could not validate credential: signer rejected"))
+  ).rejects.toThrow(new ValidationError("Could not validate credentials: signer rejected"))
 
   const charlie = await generateDefaultKeyPackage(
     { credentialType: defaultCredentialTypes.basic, identity: new TextEncoder().encode("charlie") },
@@ -296,7 +298,7 @@ async function testAuthenticationBatching(cipherSuite: CiphersuiteName) {
       privateKeys: charlie.privatePackage,
       tree,
     }),
-  ).rejects.toThrow(new ValidationError("Could not validate credential: signer rejected"))
+  ).rejects.toThrow(new ValidationError("Could not validate credentials: signer rejected"))
   expect(signerChecks).toBe(2)
 }
 
