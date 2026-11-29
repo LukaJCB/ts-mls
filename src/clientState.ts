@@ -874,10 +874,10 @@ export async function joinGroupInternal(params: {
   }
   if (signerNode.nodeType === nodeTypes.parent) throw new ValidationError("Expected non blank leaf node")
 
-  const credentialVerified = await authService.validateCredential(
-    signerNode.leaf.credential,
-    signerNode.leaf.signaturePublicKey,
-  )
+  //todo should this be batched with the rest of the ratchetTree?
+  const credentialVerified = await authService.validateCredentialBatch([
+    [{ credential: signerNode.leaf.credential, signaturePublicKey: signerNode.leaf.signaturePublicKey }],
+  ])
 
   if (credentialVerified.kind === "error")
     throw new ValidationError(`Could not validate credential: ${credentialVerified.error}`)

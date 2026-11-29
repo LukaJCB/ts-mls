@@ -6,7 +6,7 @@ import {
   nextEpochContext,
   processProposal,
 } from "./clientState.js"
-import { throwIfDefined, validateKeyPackage } from "./validation.js"
+import { throwIfDefined } from "./validation.js"
 import { GroupActiveState } from "./groupActiveState.js"
 import { applyUpdatePathSecret } from "./createCommit.js"
 import { CiphersuiteImpl } from "./crypto/ciphersuite.js"
@@ -52,6 +52,7 @@ import { ProposalAdd } from "./proposal.js"
 import { defaultProposalTypes } from "./defaultProposalType.js"
 import { findExtension } from "./extension.js"
 import { defaultExtensionTypes } from "./defaultExtensionType.js"
+import { validateKeyPackage } from "./validationStructural.js"
 
 /** @public */
 export type ProcessMessageResult =
@@ -572,10 +573,21 @@ export async function processKeyPackage(params: {
       requiredCapabilities,
       false,
       params.context.clientConfig?.lifetimeConfig ?? defaultLifetimeConfig,
-      params.context.authService,
       params.context.cipherSuite.signature,
     ),
   )
+
+  const credentialValid = await params.context.authService.validateCredentialBatch([
+    [
+      {
+        credential: params.keyPackage.leafNode.credential,
+        signaturePublicKey: params.keyPackage.leafNode.signaturePublicKey,
+      },
+    ],
+  ])
+  if (credentialValid.kind === "error")
+    throw new ValidationError(`Could not validate credential: ${credentialValid.error}`)
+
   return {
     proposalType: defaultProposalTypes.add,
     add: { keyPackage: params.keyPackage },

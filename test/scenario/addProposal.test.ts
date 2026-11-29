@@ -15,12 +15,7 @@ import {
 import { acceptAll } from "../../src/incomingMessageAction.js"
 import { defaultProposalTypes } from "../../src/defaultProposalType.js"
 import { wireformats } from "../../src/wireformat.js"
-import {
-  AuthenticationResult,
-  AuthenticationService,
-  unsafeTestingAuthenticationService,
-  CredentialWithKey,
-} from "../../src/authenticationService.js"
+import { AuthenticationService, unsafeTestingAuthenticationService } from "../../src/authenticationService.js"
 import { AuthenticationError } from "../../src/mlsError.js"
 
 test.concurrent.each(Object.keys(ciphersuites))(`Add Proposal %s`, async (cs) => {
@@ -98,15 +93,6 @@ async function addProposalRoundtrip(cipherSuite: CiphersuiteName, publicMessage:
   bobGroup = createProposalResult.newState
 
   const badAuthService: AuthenticationService = {
-    async validateCredential(_credential: Credential, _signaturePublicKey: Uint8Array): Promise<AuthenticationResult> {
-      return { kind: "error", error: "error" }
-    },
-    async validateSuccessorCredential(
-      _oldCredential: CredentialWithKey,
-      _newCredential: CredentialWithKey,
-    ): Promise<AuthenticationResult> {
-      return { kind: "error", error: "error" }
-    },
     async validateCredentialBatch(_batch) {
       return { kind: "error", error: "error" }
     },
