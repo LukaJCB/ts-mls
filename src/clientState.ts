@@ -1121,8 +1121,6 @@ export async function processProposal(
         )
         break
       case defaultProposalTypes.group_context_extensions:
-        if (senderLeafIndex === undefined)
-          throw new ValidationError("Received a GroupContextExtensions proposal from a non-member")
         await validateGroupContextExtensionProposal(proposal, state, clientConfig, authService, state.ratchetTree, impl)
         break
     }
