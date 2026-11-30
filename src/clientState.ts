@@ -72,7 +72,7 @@ import {
   unappliedProposalsEncoder,
   unappliedProposalsDecoder,
 } from "./unappliedProposals.js"
-import { accumulatePskSecret, PskIndex } from "./pskIndex.js"
+import { accumulatePskSecret, PskIndex, validatePskId } from "./pskIndex.js"
 import { getSenderLeafNodeIndex } from "./sender.js"
 import { addToMap } from "./util/addToMap.js"
 import { bytesToBase64, zeroOutUint8Array } from "./util/byteArray.js"
@@ -591,6 +591,7 @@ export async function applyProposals(
   authService: AuthenticationService,
   sentByClient: boolean,
   cs: CiphersuiteImpl,
+  isResumption = false,
 ): Promise<ApplyProposalsResult> {
   const existingRequiredCapabilities = findExtension(
     defaultExtensionTypes.required_capabilities,
@@ -609,7 +610,7 @@ export async function applyProposals(
   const zeroes: Uint8Array = new Uint8Array(cs.kdf.size)
 
   const pskIds = processedProposals.kind === "reinit" ? [] : processedProposals.psks.map((p) => p.preSharedKeyId)
-  const updatedPskSecret = await accumulatePskSecret(pskIds, pskSearch, cs, zeroes)
+  const updatedPskSecret = await accumulatePskSecret(pskIds, pskSearch, cs, zeroes, isResumption)
 
   const requiredCapabilities =
     processedProposals.leafValidation.groupContextExtensions === undefined
@@ -817,7 +818,7 @@ export async function joinGroupInternal(params: {
 
   const zeroes: Uint8Array = new Uint8Array(cs.kdf.size)
 
-  const pskSecret = await accumulatePskSecret(groupSecrets.psks, pskSearch, cs, zeroes)
+  const pskSecret = await accumulatePskSecret(groupSecrets.psks, pskSearch, cs, zeroes, resumingFromState !== undefined)
 
   const gi = await decryptGroupInfo(welcome, groupSecrets.joinerSecret, pskSecret, cs)
   if (gi === undefined) throw new CodecError("Could not decode group info")
@@ -1106,6 +1107,9 @@ export async function processProposal(
     switch (proposal.proposalType) {
       case defaultProposalTypes.add:
         await validateAddProposal(proposal, state, requiredCapabilities, clientConfig, authService, impl)
+        break
+      case defaultProposalTypes.psk:
+        validatePskId(proposal.psk.preSharedKeyId, impl.kdf.size)
         break
       case defaultProposalTypes.update:
         if (senderLeafIndex === undefined) throw new ValidationError("Received an Update proposal from a non-member")

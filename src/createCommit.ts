@@ -134,6 +134,7 @@ export async function createCommitInternal(
     context.authService,
     true,
     cipherSuite,
+    pskState !== undefined,
   )
 
   if (res.additionalResult.kind === "externalCommit") throw new UsageError("Cannot create externalCommit as a member")

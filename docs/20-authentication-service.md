@@ -9,6 +9,8 @@ The Authentication Service interface defines one validation function, `validateC
 
 The function receives an array of batches (`CredentialBatchItem[][]`). Each item contains a `credential`, a `signaturePublicKey`, and optionally an `oldCredential` containing the previous credential/public-key pair. Validate each credential/public-key binding. When `oldCredential` is present, also ensure that the new binding is a valid continuation of the old binding. Return success only if every item in every batch is valid.
 
+Branch joins also use `oldCredential` to verify that each member continues an identity from the original group, as required by [RFC 9420 Section 11.3](https://www.rfc-editor.org/rfc/rfc9420.html#section-11.3).
+
 `batchSize` must be at least 1 and controls the maximum number of items in each inner batch. All authentication uses this method, including checks of a single credential, which are passed as `[[item]]`.
 
 Below is an example of how one might construct an Authentication Service client that makes HTTP calls for authenticating credentials:
