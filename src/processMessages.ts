@@ -42,6 +42,7 @@ import { UpdatePath, applyUpdatePath } from "./updatePath.js"
 import { addToMap } from "./util/addToMap.js"
 import { WireformatName, wireformats } from "./wireformat.js"
 import { zeroOutUint8Array } from "./util/byteArray.js"
+import { constantTimeEqual } from "./util/constantTimeCompare.js"
 import { contentTypes } from "./contentType.js"
 import { AuthenticationService } from "./authenticationService.js"
 import type { MlsContext } from "./mlsContext.js"
@@ -237,6 +238,8 @@ export async function processPublicMessage(params: {
 
   const pm = params.publicMessage
   const callback = params.callback ?? acceptAll
+
+  if (!constantTimeEqual(pm.content.groupId, state.groupContext.groupId)) throw new ValidationError("Group ID mismatch")
 
   if (pm.content.epoch < state.groupContext.epoch) throw new ValidationError("Cannot process message, epoch too old")
 
