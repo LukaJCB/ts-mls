@@ -241,7 +241,7 @@ export async function processPublicMessage(params: {
 
   if (!constantTimeEqual(pm.content.groupId, state.groupContext.groupId)) throw new ValidationError("Group ID mismatch")
 
-  if (pm.content.epoch < state.groupContext.epoch) throw new ValidationError("Cannot process message, epoch too old")
+  if (pm.content.epoch !== state.groupContext.epoch) throw new ValidationError("Could not validate epoch")
 
   const content = await unprotectPublicMessage(
     state.keySchedule.membershipKey,
