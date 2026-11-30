@@ -11,15 +11,13 @@ export async function accumulatePskSecret(
   pskSearch: PskIndex,
   cs: CiphersuiteImpl,
   zeroes: Uint8Array,
-): Promise<[Uint8Array, PskId[]]> {
-  return groupedPsk.reduce<Promise<[Uint8Array, PskId[]]>>(
-    async (acc, cur, index) => {
-      const [previousSecret, ids] = await acc
-      const psk = pskSearch.findPsk(cur)
-      if (psk === undefined) throw new ValidationError("Could not find pskId referenced in proposal")
-      const pskSecret = await updatePskSecret(previousSecret, cur, psk, index, groupedPsk.length, cs)
-      return [pskSecret, [...ids, cur]]
-    },
-    Promise.resolve([zeroes, []]),
-  )
+): Promise<Uint8Array> {
+  let secret = zeroes
+  const count = groupedPsk.length
+  for (const [index, id] of groupedPsk.entries()) {
+    const psk = pskSearch.findPsk(id)
+    if (psk === undefined) throw new ValidationError("Could not find pskId referenced in proposal")
+    secret = await updatePskSecret(secret, id, psk, index, count, cs)
+  }
+  return secret
 }

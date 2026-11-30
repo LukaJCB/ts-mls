@@ -607,7 +607,7 @@ export async function joinGroupExternal(params: {
       )
     pskIds.add(id)
   }
-  const [pskSecret] = await accumulatePskSecret(
+  const pskSecret = await accumulatePskSecret(
     psks,
     makePskIndex(undefined, context.externalPsks ?? {}),
     cs,

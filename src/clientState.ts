@@ -21,7 +21,7 @@ import {
   KeySchedule,
   keyScheduleEncoder,
 } from "./keySchedule.js"
-import { PskId, pskIdEncoder, pskTypes, resumptionPSKUsages } from "./presharedkey.js"
+import { PskId, pskIdEncoder, pskTypes, resumptionPSKUsages, ResumptionPSKUsageValue } from "./presharedkey.js"
 
 import {
   ratchetTreeDecoder,
@@ -608,15 +608,8 @@ export async function applyProposals(
 
   const zeroes: Uint8Array = new Uint8Array(cs.kdf.size)
 
-  const [updatedPskSecret, pskIds] =
-    processedProposals.kind !== "reinit"
-      ? await accumulatePskSecret(
-          processedProposals.psks.map((p) => p.preSharedKeyId),
-          pskSearch,
-          cs,
-          zeroes,
-        )
-      : [zeroes, []]
+  const pskIds = processedProposals.kind === "reinit" ? [] : processedProposals.psks.map((p) => p.preSharedKeyId)
+  const updatedPskSecret = await accumulatePskSecret(pskIds, pskSearch, cs, zeroes)
 
   const requiredCapabilities =
     processedProposals.leafValidation.groupContextExtensions === undefined
@@ -794,6 +787,7 @@ export async function joinGroupInternal(params: {
   privateKeys: PrivateKeyPackage
   ratchetTree?: RatchetTree
   resumingFromState?: ClientState
+  expectedResumptionPskUsage?: ResumptionPSKUsageValue
 }): Promise<JoinGroupResult> {
   const context = params.context
   const welcome = params.welcome
@@ -814,14 +808,20 @@ export async function joinGroupInternal(params: {
 
   if (groupSecrets === undefined) throw new CodecError("Could not decode group secrets")
 
+  const resumptionPsk = groupSecrets.psks.find((id) => id.psktype === pskTypes.resumption)
+  if (params.expectedResumptionPskUsage !== undefined) {
+    if (resumptionPsk === undefined) throw new ValidationError("Missing required resumption PSK")
+    if (resumptionPsk.usage !== params.expectedResumptionPskUsage)
+      throw new ValidationError("Resumption PSK usage mismatch")
+  }
+
   const zeroes: Uint8Array = new Uint8Array(cs.kdf.size)
 
-  const [pskSecret, pskIds] = await accumulatePskSecret(groupSecrets.psks, pskSearch, cs, zeroes)
+  const pskSecret = await accumulatePskSecret(groupSecrets.psks, pskSearch, cs, zeroes)
 
   const gi = await decryptGroupInfo(welcome, groupSecrets.joinerSecret, pskSecret, cs)
   if (gi === undefined) throw new CodecError("Could not decode group info")
 
-  const resumptionPsk = pskIds.find((id) => id.psktype === pskTypes.resumption)
   if (resumptionPsk !== undefined) {
     if (resumingFromState === undefined) throw new ValidationError("No prior state passed for resumption")
 
