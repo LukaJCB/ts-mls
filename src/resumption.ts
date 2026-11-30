@@ -210,6 +210,7 @@ export async function joinGroupFromBranch(params: {
     privateKeys: params.privateKeyPackage,
     ratchetTree: params.ratchetTree,
     resumingFromState: oldState,
+    expectedResumptionPskUsage: resumptionPSKUsages.branch,
   })
 
   return result.state
@@ -240,6 +241,7 @@ export async function joinGroupFromReinit(params: {
     privateKeys: params.privateKeyPackage,
     ratchetTree: params.ratchetTree,
     resumingFromState: suspendedState,
+    expectedResumptionPskUsage: resumptionPSKUsages.reinit,
   })
 
   return result.state
