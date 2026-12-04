@@ -62,7 +62,7 @@ jobs:
           echo "image=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
       - name: Restore reference binaries
         id: reference_tools
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: |
             .interop/mls-implementations/test-runner
@@ -159,7 +159,7 @@ jobs:
           test -x ${{ matrix.client }}
       - name: Save reference binaries
         if: steps.reference_tools.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: |
             .interop/mls-implementations/test-runner
