@@ -26,7 +26,7 @@ function log2(x: number): number {
   return k - 1
 }
 
-function level(nodeIndex: NodeIndex): number {
+export function level(nodeIndex: NodeIndex): number {
   if ((nodeIndex & 0x01) === 0) return 0
 
   let k = 0
