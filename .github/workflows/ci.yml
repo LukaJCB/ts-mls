@@ -41,3 +41,143 @@ jobs:
       - name: Install Playwright Chromium
         run: pnpm playwright:install
       - run: pnpm test:browser
+
+  test-interop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - reference: openmls
+            client: .interop/openmls/target/debug/interop_client
+          - reference: mlspp
+            client: .interop/mlspp-build/mlspp_client
+    steps:
+      - uses: actions/checkout@v7
+      - name: Identify reference build platform
+        id: reference_platform
+        run: |
+          . /etc/os-release
+          echo "image=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+      - name: Restore reference binaries
+        id: reference_tools
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            .interop/mls-implementations/test-runner
+            ${{ matrix.client }}
+          key: interop-binaries-v2-${{ matrix.reference }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.reference_platform.outputs.image }}-${{ hashFiles('.github/workflows/ci.yml', 'interop/openmls.Cargo.lock', 'interop/mlspp/**') }}
+      - uses: actions/checkout@v7
+        if: steps.reference_tools.outputs.cache-hit != 'true'
+        with:
+          repository: mlswg/mls-implementations
+          ref: cfd450286d1bfd9cd2519b95c80f9771f94a5b1a
+          path: .interop/mls-implementations
+      - uses: actions/checkout@v7
+        if: steps.reference_tools.outputs.cache-hit != 'true' && matrix.reference == 'openmls'
+        with:
+          repository: openmls/openmls
+          ref: 6b85f0edc560b4fe0f5b9266092947a774614f3f # openmls-v0.8.0
+          path: .interop/openmls
+      - uses: actions/checkout@v7
+        if: steps.reference_tools.outputs.cache-hit != 'true' && matrix.reference == 'mlspp'
+        with:
+          repository: cisco/mlspp
+          ref: fc724c3100ce3b5d8565dbd6d93648a440991a8c
+          path: .interop/mlspp
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.13.0"
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            interop/pnpm-lock.yaml
+      - uses: actions/setup-go@v7
+        if: steps.reference_tools.outputs.cache-hit != 'true'
+        with:
+          go-version: "1.27.4"
+          cache-dependency-path: .interop/mls-implementations/go.mod
+      - name: Set up Rust
+        if: steps.reference_tools.outputs.cache-hit != 'true' && matrix.reference == 'openmls'
+        run: |
+          rustup toolchain install 1.92.0 --profile minimal
+          rustup default 1.92.0
+          cp interop/openmls.Cargo.lock .interop/openmls/Cargo.lock
+      - uses: Swatinem/rust-cache@v2
+        if: steps.reference_tools.outputs.cache-hit != 'true' && matrix.reference == 'openmls'
+        with:
+          workspaces: .interop/openmls
+          cache-workspace-crates: true
+          cache-on-failure: true
+      - name: Install JS dependencies
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --dir interop install --ignore-workspace --frozen-lockfile --ignore-scripts
+      - name: Install reference build dependencies
+        if: steps.reference_tools.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y protobuf-compiler
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.33.0
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.3.0
+      - name: Build MLS WG runner
+        if: steps.reference_tools.outputs.cache-hit != 'true'
+        working-directory: .interop/mls-implementations
+        run: |
+          protoc -I interop/proto \
+            --go_out=interop/proto --go_opt=paths=source_relative \
+            --go-grpc_out=interop/proto --go-grpc_opt=paths=source_relative \
+            interop/proto/mls_client.proto
+          go build -mod=mod -o test-runner ./interop/test-runner
+      - name: Build OpenMLS client
+        if: steps.reference_tools.outputs.cache-hit != 'true' && matrix.reference == 'openmls'
+        run: cargo build --locked --manifest-path .interop/openmls/Cargo.toml -p interop_client
+      - name: Install MLS++ build dependencies
+        if: steps.reference_tools.outputs.cache-hit != 'true' && matrix.reference == 'mlspp'
+        run: |
+          sudo apt-get install -y cmake ninja-build libssl-dev libprotobuf-dev \
+            protobuf-compiler-grpc libgrpc++-dev libgflags-dev libicu-dev nlohmann-json3-dev
+      - name: Build MLS++ client
+        if: steps.reference_tools.outputs.cache-hit != 'true' && matrix.reference == 'mlspp'
+        run: |
+          git -C .interop/mlspp apply "$PWD/interop/mlspp/branch-tree.patch"
+          cmake -S interop/mlspp -B .interop/mlspp-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DMLSPP_SOURCE_DIR="$PWD/.interop/mlspp" \
+            -DMLS_IMPLEMENTATIONS_SOURCE_DIR="$PWD/.interop/mls-implementations"
+          cmake --build .interop/mlspp-build --target mlspp_client --parallel 2
+      - name: Install cached MLS++ client runtime dependencies
+        if: steps.reference_tools.outputs.cache-hit == 'true' && matrix.reference == 'mlspp'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgrpc++1.51t64 libgflags2.2 libicu74 libssl3t64
+      - name: Verify reference binaries
+        run: |
+          test -x .interop/mls-implementations/test-runner
+          test -x ${{ matrix.client }}
+      - name: Save reference binaries
+        if: steps.reference_tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            .interop/mls-implementations/test-runner
+            ${{ matrix.client }}
+          key: ${{ steps.reference_tools.outputs.cache-primary-key }}
+      - name: Type-check interop adapter
+        run: pnpm --dir interop typecheck
+      - name: Test interoperability with ${{ matrix.reference }}
+        env:
+          INTEROP_REFERENCE: ${{ matrix.reference }}
+          MLSPP_INTEROP_CLIENT: .interop/mlspp-build/mlspp_client
+          MLS_INTEROP_RUNNER: .interop/mls-implementations/test-runner
+          OPENMLS_INTEROP_CLIENT: .interop/openmls/target/debug/interop_client
+        run: pnpm test:interop
+      - name: Upload interop results and server logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: interop-results-${{ matrix.reference }}
+          path: interop/results/
+          if-no-files-found: ignore

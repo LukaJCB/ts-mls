@@ -30,6 +30,7 @@ import { nodeToLeafIndex, toNodeIndex } from "../../src/treemath.js"
 import { defaultProposalTypes } from "../../src/defaultProposalType.js"
 import { defaultExtensionTypes } from "../../src/defaultExtensionType.js"
 import { defaultCredentialTypes } from "../../src/defaultCredentialType.js"
+import { defaultCapabilities } from "../../src/defaultCapabilities.js"
 import { leafNodeSources } from "../../src/leafNodeSource.js"
 import { nodeTypes } from "../../src/nodeType.js"
 import { encode } from "../../src/codec/tlsEncoder.js"
@@ -38,6 +39,9 @@ import { wireformats } from "../../src/wireformat.js"
 import { createContentCommitSignature } from "../../src/framedContent.js"
 import { protectPublicMessage } from "../../src/messageProtectionPublic.js"
 import { contentTypes } from "../../src/contentType.js"
+import { MlsFramedMessage, MlsPublicMessage } from "../../src/message.js"
+import { proposalOrRefTypes } from "../../src/proposalOrRefType.js"
+import { fastEqual } from "../../src/util/byteArray.js"
 
 type CommitContext = MlsContext & { state: ClientState }
 
@@ -69,8 +73,93 @@ const createCommit = (context: CommitContext, options?: CreateCommitOptions) => 
   return createCommitBase({ context: baseContext, state, ...(options ?? {}) })
 }
 
+async function resignPublicCommitWithProposals(
+  state: ClientState,
+  message: MlsFramedMessage,
+  proposals: Proposal[],
+  cs: CiphersuiteImpl,
+): Promise<MlsPublicMessage> {
+  if (message.wireformat !== wireformats.mls_public_message) throw new Error("expected a public commit")
+  const { content, auth } = message.publicMessage
+  if (content.contentType !== contentTypes.commit) throw new Error("expected commit content")
+
+  const { framedContent, signature } = await createContentCommitSignature(
+    state.groupContext,
+    "mls_public_message",
+    {
+      ...content.commit,
+      proposals: proposals.map((proposal) => ({ proposalOrRefType: proposalOrRefTypes.proposal, proposal })),
+    },
+    content.sender,
+    content.authenticatedData,
+    state.signaturePrivateKey,
+    cs.signature,
+  )
+
+  // Recompute the signature and membership tag so malformed proposals reach
+  // receiver validation. They must fail before the reused confirmation tag is checked.
+  const publicMessage = await protectPublicMessage(
+    state.keySchedule.membershipKey,
+    state.groupContext,
+    { wireformat: wireformats.mls_public_message, content: framedContent, auth: { ...auth, signature } },
+    cs,
+  )
+  return { ...message, publicMessage }
+}
+
 describe("Ratchet Tree Validation", () => {
   const suites = Object.keys(ciphersuites)
+
+  test.concurrent.each([
+    { name: "accepts exactly the credential types in use", supported: [[1], [1]], valid: true },
+    {
+      name: "accepts additional commonly supported credential types",
+      supported: [
+        [1, 2],
+        [1, 2],
+      ],
+      valid: true,
+    },
+    {
+      name: "accepts different capabilities with a shared supported credential",
+      supported: [[1, 2], [1]],
+      valid: true,
+    },
+    { name: "rejects credential types unsupported by one member", supported: [[1], [2]], valid: false },
+  ])("$name", async ({ supported, valid }) => {
+    const impl = await getCiphersuiteImpl("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519")
+    const context = { cipherSuite: impl, authService: unsafeTestingAuthenticationService }
+    const makeMember = (identity: string, credentials: number[]) =>
+      generateKeyPackage({
+        credential: { credentialType: defaultCredentialTypes.basic, identity: new TextEncoder().encode(identity) },
+        capabilities: { ...defaultCapabilities(), credentials },
+        cipherSuite: impl,
+      })
+    const [alice, bob] = await Promise.all([makeMember("alice", supported[0]!), makeMember("bob", supported[1]!)])
+    const group = await createGroup({
+      context,
+      groupId: new TextEncoder().encode("credential-capabilities"),
+      keyPackage: alice.publicPackage,
+      privateKeyPackage: alice.privatePackage,
+    })
+    const tree: RatchetTree = [
+      { nodeType: nodeTypes.leaf, leaf: alice.publicPackage.leafNode },
+      undefined,
+      { nodeType: nodeTypes.leaf, leaf: bob.publicPackage.leafNode },
+    ]
+    const treeHash = await treeHashRoot(tree, impl.hash)
+    const error = await validateRatchetTree(
+      tree,
+      { ...group.groupContext, treeHash },
+      defaultLifetimeConfig,
+      context.authService,
+      treeHash,
+      impl,
+    )
+    if (valid) expect(error).toBeUndefined()
+    else
+      expect(error).toEqual(new ValidationError("LeafNode has credential that is not supported by member of the group"))
+  })
 
   test.concurrent.each(suites)("structural integrity %s", async (cs) => {
     await testStructuralIntegrity(cs as CiphersuiteName)
@@ -157,64 +246,112 @@ async function testAuthenticationBatching(cipherSuite: CiphersuiteName) {
 
   const groupInfo = await createGroupInfoWithExternalPubAndRatchetTree(aliceGroup, [], impl)
   const tree = ratchetTreeFromExtension(groupInfo)!
-  let individualCalls = 0
-  const batches: number[] = []
+  for (const batchSize of [1, 2]) {
+    const batches: number[] = []
+    const batchedAuthService: AuthenticationService = {
+      async validateCredentialBatch(batch) {
+        expect(batch.flat()).toStrictEqual([
+          {
+            credential: alice.publicPackage.leafNode.credential,
+            signaturePublicKey: alice.publicPackage.leafNode.signaturePublicKey,
+          },
+          {
+            credential: bob.publicPackage.leafNode.credential,
+            signaturePublicKey: bob.publicPackage.leafNode.signaturePublicKey,
+          },
+        ])
+        batches.push(...batch.map((n) => n.length))
+        return { kind: "ok" }
+      },
+      batchSize,
+    }
 
-  const batchedAuthService: AuthenticationService = {
-    async validateCredential() {
-      individualCalls++
-      return { kind: "ok" }
-    },
-    async validateSuccessorCredential() {
-      return { kind: "ok" }
-    },
-    async validateCredentialBatch(batch) {
-      batches.push(batch.length)
-      return { kind: "ok" }
-    },
-    batchSize: 1,
-    maxConcurrency: 2,
-  }
+    await expect(
+      validateRatchetTree(
+        tree,
+        groupInfo.groupContext,
+        defaultLifetimeConfig,
+        batchedAuthService,
+        groupInfo.groupContext.treeHash,
+        impl,
+      ),
+    ).resolves.toBeUndefined()
+    expect(batches).toEqual(batchSize === 1 ? [1, 1] : [2])
 
-  await expect(
-    validateRatchetTree(
+    const rejectedBatchAuthService: AuthenticationService = {
+      ...batchedAuthService,
+      async validateCredentialBatch() {
+        return { kind: "error", error: "unavailable" }
+      },
+    }
+
+    const error = await validateRatchetTree(
       tree,
       groupInfo.groupContext,
       defaultLifetimeConfig,
-      batchedAuthService,
+      rejectedBatchAuthService,
       groupInfo.groupContext.treeHash,
       impl,
-    ),
-  ).resolves.toBeUndefined()
-  expect(individualCalls).toBe(0)
-  expect(batches).toEqual([1, 1])
-
-  const rejectedBatchAuthService: AuthenticationService = {
-    ...batchedAuthService,
-    async validateCredentialBatch() {
-      return { kind: "error", error: "unavailable" }
-    },
+    )
+    expect(error).toEqual(new ValidationError("Could not validate credentials: unavailable"))
   }
-
-  const err1 = await validateRatchetTree(
-    tree,
-    groupInfo.groupContext,
-    defaultLifetimeConfig,
-    rejectedBatchAuthService,
-    groupInfo.groupContext.treeHash,
-    impl,
-  )
-  expect(err1).toEqual(new ValidationError("Could not validate credentials: unavailable"))
 
   const err2 = await validateRatchetTree(
     tree,
     groupInfo.groupContext,
     defaultLifetimeConfig,
-    { ...batchedAuthService, maxConcurrency: 0 },
+    { ...unsafeTestingAuthenticationService, batchSize: 0 },
     groupInfo.groupContext.treeHash,
     impl,
   )
-  expect(err2).toEqual(new UsageError("maxParallelism should not be less than 1"))
+  expect(err2).toEqual(new UsageError("batchSize should not be less than 1"))
+
+  let signerChecks = 0
+  const rejectSigner: AuthenticationService = {
+    batchSize: 1,
+    async validateCredentialBatch(batches) {
+      const signer = batches
+        .flat()
+        .find(({ signaturePublicKey }) =>
+          fastEqual(signaturePublicKey, alice.publicPackage.leafNode.signaturePublicKey),
+        )
+      if (signer !== undefined) {
+        expect(signer).toStrictEqual({
+          credential: alice.publicPackage.leafNode.credential,
+          signaturePublicKey: alice.publicPackage.leafNode.signaturePublicKey,
+        })
+        signerChecks++
+        return { kind: "error", error: "signer rejected" }
+      }
+      return { kind: "ok" }
+    },
+  }
+
+  await expect(
+    joinGroup({
+      context: { cipherSuite: impl, authService: rejectSigner },
+      welcome: addBobCommit.welcome!.welcome,
+      keyPackage: bob.publicPackage,
+      privateKeys: bob.privatePackage,
+      ratchetTree: tree,
+    }),
+  ).rejects.toThrow(new ValidationError("Could not validate credentials: signer rejected"))
+
+  const charlie = await generateDefaultKeyPackage(
+    { credentialType: defaultCredentialTypes.basic, identity: new TextEncoder().encode("charlie") },
+    impl,
+  )
+  await expect(
+    joinGroupExternal({
+      context: { cipherSuite: impl, authService: rejectSigner },
+      groupInfo,
+      resync: false,
+      keyPackage: charlie.publicPackage,
+      privateKeys: charlie.privatePackage,
+      tree,
+    }),
+  ).rejects.toThrow(new ValidationError("Could not validate credentials: signer rejected"))
+  expect(signerChecks).toBe(2)
 }
 
 async function testStructuralIntegrity(cipherSuite: CiphersuiteName) {
@@ -791,10 +928,7 @@ async function testInvalidCipherSuite(cipherSuite: CiphersuiteName) {
     },
   }
 
-  // tamper with the KeyPackage cipherSuite id to mismatch the group's cipher suite
-  charlie.publicPackage.cipherSuite = 0xffff
-
-  const createInvalidCommit = await createCommit(
+  const validCommit = await createCommit(
     {
       state: aliceGroup,
       cipherSuite: impl,
@@ -802,10 +936,20 @@ async function testInvalidCipherSuite(cipherSuite: CiphersuiteName) {
     },
     {
       extraProposals: [addCharlieProposal],
+      wireAsPublicMessage: true,
     },
   )
 
-  await expect(processMessage({ context, state: bobGroup, message: createInvalidCommit.commit })).rejects.toThrow(
+  const invalidAdd: Proposal = {
+    proposalType: defaultProposalTypes.add,
+    add: { keyPackage: { ...charlie.publicPackage, cipherSuite: 0xffff } },
+  }
+  await expect(createCommit({ ...context, state: aliceGroup }, { extraProposals: [invalidAdd] })).rejects.toThrow(
+    new ValidationError("Invalid CipherSuite"),
+  )
+
+  const invalidCommit = await resignPublicCommitWithProposals(aliceGroup, validCommit.commit, [invalidAdd], impl)
+  await expect(processMessage({ context, state: bobGroup, message: invalidCommit })).rejects.toThrow(
     new ValidationError("Invalid CipherSuite"),
   )
 }
@@ -876,10 +1020,7 @@ async function testInvalidMlsVersion(cipherSuite: CiphersuiteName) {
     },
   }
 
-  // tamper with the KeyPackage version id to mismatch the group's version
-  charlie.publicPackage.version = 2 as ProtocolVersionValue
-
-  const createInvalidCommit = await createCommit(
+  const validCommit = await createCommit(
     {
       state: aliceGroup,
       cipherSuite: impl,
@@ -887,10 +1028,20 @@ async function testInvalidMlsVersion(cipherSuite: CiphersuiteName) {
     },
     {
       extraProposals: [addCharlieProposal],
+      wireAsPublicMessage: true,
     },
   )
 
-  await expect(processMessage({ context, state: bobGroup, message: createInvalidCommit.commit })).rejects.toThrow(
+  const invalidAdd: Proposal = {
+    proposalType: defaultProposalTypes.add,
+    add: { keyPackage: { ...charlie.publicPackage, version: 2 as ProtocolVersionValue } },
+  }
+  await expect(createCommit({ ...context, state: aliceGroup }, { extraProposals: [invalidAdd] })).rejects.toThrow(
+    new ValidationError("Invalid mls version"),
+  )
+
+  const invalidCommit = await resignPublicCommitWithProposals(aliceGroup, validCommit.commit, [invalidAdd], impl)
+  await expect(processMessage({ context, state: bobGroup, message: invalidCommit })).rejects.toThrow(
     new ValidationError("Invalid mls version"),
   )
 }
@@ -953,17 +1104,10 @@ async function testInvalidCredential(cipherSuite: CiphersuiteName) {
 
   // create an auth service that rejects all credentials
   const badAuthService: AuthenticationService = {
-    async validateCredential(_c, _k) {
-      return { kind: "error", error: "error" }
-    },
-    async validateSuccessorCredential(_oldCredential, _newCredential) {
-      return { kind: "error", error: "error" }
-    },
     async validateCredentialBatch(_batch) {
       return { kind: "error", error: "error" }
     },
     batchSize: 32,
-    maxConcurrency: 1,
   }
 
   const err = await validateRatchetTree(
@@ -976,7 +1120,7 @@ async function testInvalidCredential(cipherSuite: CiphersuiteName) {
   )
 
   expect(err).toBeInstanceOf(ValidationError)
-  expect(err?.message).toBe("Could not validate credential: error")
+  expect(err?.message).toBe("Could not validate credentials: error")
 }
 
 async function testSignatureKeyNotUnique(cipherSuite: CiphersuiteName) {

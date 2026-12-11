@@ -1,6 +1,6 @@
 {
   "name": "ts-mls",
-  "version": "2.0.0-rc.16",
+  "version": "2.0.0",
   "description": "",
   "homepage": "https://github.com/LukaJCB/ts-mls#readme",
   "bugs": {
@@ -20,15 +20,16 @@
   ],
   "sideEffects": false,
   "dependencies": {
-    "@hpke/core": "1.9.0"
+    "@hpke/core": "1.10.1"
   },
   "peerDependencies": {
-    "@hpke/chacha20poly1305": "1.8.0",
-    "@hpke/dhkem-x448": "1.8.0",
-    "@hpke/hybridkem-x-wing": "0.7.0",
-    "@hpke/ml-kem": "0.3.0",
+    "@hpke/chacha20poly1305": "1.8.1",
+    "@hpke/dhkem-x448": "1.8.1",
+    "@hpke/hybridkem-x-wing": "0.7.1",
+    "@hpke/ml-kem": "0.3.1",
     "@noble/ciphers": "2.4.0",
-    "@noble/curves": "2.4.0",
+    "@noble/curves": "2.5.0",
+    "@noble/hashes": "2.4.0",
     "@noble/post-quantum": "0.7.1"
   },
   "peerDependenciesMeta": {
@@ -47,38 +48,41 @@
     "@noble/curves": {
       "optional": true
     },
+    "@noble/hashes": {
+      "optional": true
+    },
     "@noble/post-quantum": {
       "optional": true
     }
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@hpke/chacha20poly1305": "1.8.0",
-    "@hpke/dhkem-x448": "1.8.0",
-    "@hpke/hybridkem-x-wing": "0.7.0",
-    "@hpke/ml-kem": "0.3.0",
-    "@microsoft/api-extractor": "7.59.1",
+    "@hpke/chacha20poly1305": "1.8.1",
+    "@hpke/dhkem-x448": "1.8.1",
+    "@hpke/hybridkem-x-wing": "0.7.1",
+    "@hpke/ml-kem": "0.3.1",
+    "@microsoft/api-extractor": "7.60.2",
     "@noble/ciphers": "2.4.0",
-    "@noble/curves": "2.4.0",
+    "@noble/curves": "2.5.0",
     "@noble/hashes": "2.4.0",
     "@noble/post-quantum": "0.7.1",
     "@types/jest": "30.0.0",
     "@types/node": "^26.0.0",
-    "@vitest/browser-playwright": "4.1.10",
-    "@vitest/coverage-v8": "4.1.10",
-    "eslint": "10.10.0",
+    "@vitest/browser-playwright": "5.1.1",
+    "@vitest/coverage-v8": "5.1.1",
+    "eslint": "10.16.0",
     "eslint-plugin-import": "2.32.0",
     "eslint-plugin-no-object-comparison": "^1.0.0",
     "knip": "^6.0.0",
     "madge": "8.0.0",
     "playwright": "^1.52.0",
-    "prettier": "3.9.6",
-    "tinybench": "6.1.6",
-    "tsx": "4.23.13",
+    "prettier": "3.10.2",
+    "tinybench": "6.2.5",
+    "tsx": "4.23.15",
     "typescript": "6.0.3",
     "typescript-docs-verifier": "3.0.2",
-    "typescript-eslint": "8.70.0",
-    "vitest": "4.1.10"
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.1"
   },
   "repository": {
     "type": "git",
@@ -93,6 +97,7 @@
     "benchmark": "tsx bench/index.ts",
     "test": "vitest run",
     "test:browser": "vitest run --config vitest.browser.config.ts",
+    "test:interop": "pnpm --dir interop test",
     "playwright:install": "playwright install",
     "coverage": "vitest run --coverage",
     "lint": "eslint src/ test/",

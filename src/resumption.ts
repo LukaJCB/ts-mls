@@ -6,7 +6,8 @@ import { defaultCryptoProvider } from "./crypto/implementation/default/provider.
 import { CryptoProvider } from "./crypto/provider.js"
 import { GroupContextExtension } from "./extension.js"
 import { KeyPackage, PrivateKeyPackage } from "./keyPackage.js"
-import { UsageError } from "./mlsError.js"
+import { LeafNodePatch } from "./leafNodePatch.js"
+import { UsageError, ValidationError } from "./mlsError.js"
 import { pskTypes, resumptionPSKUsages, type ResumptionPSKUsageValue, PskId } from "./presharedkey.js"
 import { Proposal, ProposalAdd, ProposalPSK } from "./proposal.js"
 import { defaultProposalTypes } from "./defaultProposalType.js"
@@ -14,6 +15,10 @@ import { protocolVersions, ProtocolVersionName } from "./protocolVersion.js"
 import { RatchetTree } from "./ratchetTree.js"
 import { Welcome } from "./welcome.js"
 import type { MlsContext } from "./mlsContext.js"
+import { credentialEquals } from "./credential.js"
+import { nodeTypes } from "./nodeType.js"
+import { CredentialBatchItem, CredentialWithKey } from "./authenticationService.js"
+import { chunk } from "./util/array.js"
 
 /** @public */
 export async function reinitGroup(params: {
@@ -57,6 +62,7 @@ export async function reinitCreateNewGroup(params: {
   provider?: CryptoProvider
   ratchetTreeExtension?: boolean
   wireAsPublicMessage?: boolean
+  leafNodePatch?: LeafNodePatch
 }): Promise<CreateCommitResult> {
   const {
     context,
@@ -70,11 +76,12 @@ export async function reinitCreateNewGroup(params: {
     provider,
     ratchetTreeExtension,
     wireAsPublicMessage,
+    leafNodePatch,
   } = params
   const authService = context.authService
   const cs = await getCiphersuiteImpl(cipherSuite, provider ?? defaultCryptoProvider)
   const newGroup = await createGroup({
-    context: { cipherSuite: cs, authService: context.authService },
+    context: { ...context, cipherSuite: cs },
     groupId,
     keyPackage,
     privateKeyPackage,
@@ -102,6 +109,7 @@ export async function reinitCreateNewGroup(params: {
     extraProposals: [...addProposals, resumptionPsk],
     ratchetTreeExtension,
     wireAsPublicMessage,
+    leafNodePatch,
   })
 }
 
@@ -133,8 +141,10 @@ export async function branchGroup(params: {
   privateKeyPackage: PrivateKeyPackage
   memberKeyPackages: KeyPackage[]
   newGroupId: Uint8Array
+  extensions?: GroupContextExtension[]
   ratchetTreeExtension?: boolean
   wireAsPublicMessage?: boolean
+  leafNodePatch?: LeafNodePatch
 }): Promise<CreateCommitResult> {
   const {
     context,
@@ -143,19 +153,21 @@ export async function branchGroup(params: {
     privateKeyPackage,
     memberKeyPackages,
     newGroupId,
+    extensions,
     ratchetTreeExtension,
     wireAsPublicMessage,
+    leafNodePatch,
   } = params
   const cs = context.cipherSuite
   const authService = context.authService
   const resumptionPsk = makeResumptionPsk(state, resumptionPSKUsages.branch, cs)
 
   const newGroup = await createGroup({
-    context: { cipherSuite: cs, authService },
+    context: { ...context, cipherSuite: cs, authService },
     groupId: newGroupId,
     keyPackage,
     privateKeyPackage,
-    extensions: state.groupContext.extensions,
+    extensions: extensions ?? state.groupContext.extensions,
   })
 
   const addMemberProposals: ProposalAdd[] = memberKeyPackages.map((kp) => ({
@@ -179,6 +191,7 @@ export async function branchGroup(params: {
     extraProposals: [...addMemberProposals, branchPskProposal],
     ratchetTreeExtension,
     wireAsPublicMessage,
+    leafNodePatch,
   })
 }
 
@@ -201,7 +214,54 @@ export async function joinGroupFromBranch(params: {
     privateKeys: params.privateKeyPackage,
     ratchetTree: params.ratchetTree,
     resumingFromState: oldState,
+    expectedResumptionPskUsage: resumptionPSKUsages.branch,
   })
+
+  if (result.state.groupContext.version !== oldState.groupContext.version) throw new ValidationError("Version mismatch")
+  if (result.state.groupContext.cipherSuite !== oldState.groupContext.cipherSuite)
+    throw new ValidationError("Ciphersuite mismatch")
+
+  const oldLeaves = oldState.ratchetTree.filter((node) => node?.nodeType === nodeTypes.leaf)
+  const newLeaves = result.state.ratchetTree.filter((node) => node?.nodeType === nodeTypes.leaf)
+  const knownMatches: CredentialBatchItem[] = []
+  const unmatchedCredentials: CredentialWithKey[] = []
+  for (const node of newLeaves) {
+    const credential = { credential: node.leaf.credential, signaturePublicKey: node.leaf.signaturePublicKey }
+    const old = oldLeaves.find((old) => credentialEquals(node.leaf.credential, old.leaf.credential))
+    if (old === undefined) unmatchedCredentials.push(credential)
+    else {
+      knownMatches.push({
+        ...credential,
+        oldCredential: { credential: old.leaf.credential, signaturePublicKey: old.leaf.signaturePublicKey },
+      })
+    }
+  }
+
+  const authService = context.authService
+  if (knownMatches.length > 0) {
+    const authenticated = await authService.validateCredentialBatch(chunk(knownMatches, authService.batchSize))
+    if (authenticated.kind === "error") unmatchedCredentials.push(...knownMatches)
+  }
+
+  // Find an original member whose identity the AS accepts as a predecessor for each remaining credential.
+  for (const credential of unmatchedCredentials) {
+    let matched = false
+    for (const old of oldLeaves) {
+      const authenticated = await authService.validateCredentialBatch([
+        [
+          {
+            ...credential,
+            oldCredential: { credential: old.leaf.credential, signaturePublicKey: old.leaf.signaturePublicKey },
+          },
+        ],
+      ])
+      if (authenticated.kind === "ok") {
+        matched = true
+        break
+      }
+    }
+    if (!matched) throw new ValidationError("Branch contains a member not present in the original group")
+  }
 
   return result.state
 }
@@ -231,6 +291,7 @@ export async function joinGroupFromReinit(params: {
     privateKeys: params.privateKeyPackage,
     ratchetTree: params.ratchetTree,
     resumingFromState: suspendedState,
+    expectedResumptionPskUsage: resumptionPSKUsages.reinit,
   })
 
   return result.state

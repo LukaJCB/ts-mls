@@ -6,15 +6,16 @@
   "type": "module",
   "scripts": {
     "start": "tsx src/server.ts",
+    "test": "tsx src/run.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@grpc/grpc-js": "^1.14.4",
+    "@grpc/grpc-js": "^1.14.7",
     "@grpc/proto-loader": "^0.8.1"
   },
   "devDependencies": {
-    "@types/node": "^26.5.0",
-    "tsx": "4.23.13",
+    "@types/node": "^26.6.6",
+    "tsx": "4.23.15",
     "typescript": "7.0.2"
   }
 }

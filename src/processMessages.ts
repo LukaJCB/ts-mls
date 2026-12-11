@@ -6,17 +6,11 @@ import {
   nextEpochContext,
   processProposal,
 } from "./clientState.js"
-import {
-  NewLeafNodeWithSender,
-  throwIfDefined,
-  validateKeyPackage,
-  validateLeafNodeCredentialAndKeyUniqueness,
-  validateLeafNodeUpdateOrCommit,
-} from "./validation.js"
+import { throwIfDefined } from "./validation.js"
 import { GroupActiveState } from "./groupActiveState.js"
 import { applyUpdatePathSecret } from "./createCommit.js"
 import { CiphersuiteImpl } from "./crypto/ciphersuite.js"
-import { Kdf, deriveSecret } from "./crypto/kdf.js"
+import { Kdf } from "./crypto/kdf.js"
 import { FramedContentAuthDataCommit, FramedContentCommit, verifyConfirmationTag } from "./framedContent.js"
 import { GroupContext } from "./groupContext.js"
 import { acceptAll, IncomingMessageAction, IncomingMessageCallback } from "./incomingMessageAction.js"
@@ -24,8 +18,8 @@ import { initializeEpoch } from "./keySchedule.js"
 import { MlsFramedMessage } from "./message.js"
 import { unprotectPrivateMessage } from "./messageProtection.js"
 import { unprotectPublicMessage } from "./messageProtectionPublic.js"
-import { CryptoVerificationError, InternalError, ValidationError } from "./mlsError.js"
-import { pathToRoot } from "./pathSecrets.js"
+import { CryptoVerificationError, ValidationError } from "./mlsError.js"
+import { derivePathSecrets } from "./pathSecrets.js"
 import { PrivateKeyPath, mergePrivateKeyPaths, toPrivateKeyPath } from "./privateKeyPath.js"
 import { PrivateMessage } from "./privateMessage.js"
 import { PskIndex } from "./pskIndex.js"
@@ -41,7 +35,6 @@ import {
   leafWidth,
   NodeIndex,
   nodeToLeafIndex,
-  root,
   toLeafIndex,
   toNodeIndex,
 } from "./treemath.js"
@@ -49,6 +42,7 @@ import { UpdatePath, applyUpdatePath } from "./updatePath.js"
 import { addToMap } from "./util/addToMap.js"
 import { WireformatName, wireformats } from "./wireformat.js"
 import { zeroOutUint8Array } from "./util/byteArray.js"
+import { constantTimeEqual } from "./util/constantTimeCompare.js"
 import { contentTypes } from "./contentType.js"
 import { AuthenticationService } from "./authenticationService.js"
 import type { MlsContext } from "./mlsContext.js"
@@ -57,10 +51,9 @@ import { defaultLifetimeConfig } from "./lifetimeConfig.js"
 import { KeyPackage } from "./keyPackage.js"
 import { ProposalAdd } from "./proposal.js"
 import { defaultProposalTypes } from "./defaultProposalType.js"
-import { defaultKeyPackageEqualityConfig } from "./keyPackageEqualityConfig.js"
-import { nodeTypes } from "./nodeType.js"
-import { findRequiredCapabilities } from "./extension.js"
-import { LeafNode } from "./leafNode.js"
+import { findExtension } from "./extension.js"
+import { defaultExtensionTypes } from "./defaultExtensionType.js"
+import { validateKeyPackage } from "./validationStructural.js"
 
 /** @public */
 export type ProcessMessageResult =
@@ -208,8 +201,7 @@ export async function processPrivateMessage(params: {
           result.content,
           result.content.content.proposal,
           toLeafIndex(result.senderLeafIndex),
-          context.clientConfig?.lifetimeConfig ?? defaultLifetimeConfig,
-          context.clientConfig?.keyPackageEqualityConfig ?? defaultKeyPackageEqualityConfig,
+          resolveClientConfig(context.clientConfig),
           context.authService,
           cipherSuite,
         ),
@@ -247,7 +239,9 @@ export async function processPublicMessage(params: {
   const pm = params.publicMessage
   const callback = params.callback ?? acceptAll
 
-  if (pm.content.epoch < state.groupContext.epoch) throw new ValidationError("Cannot process message, epoch too old")
+  if (!constantTimeEqual(pm.content.groupId, state.groupContext.groupId)) throw new ValidationError("Group ID mismatch")
+
+  if (pm.content.epoch !== state.groupContext.epoch) throw new ValidationError("Could not validate epoch")
 
   const content = await unprotectPublicMessage(
     state.keySchedule.membershipKey,
@@ -277,8 +271,7 @@ export async function processPublicMessage(params: {
           content,
           content.content.proposal,
           getSenderLeafNodeIndex(content.content.sender),
-          context.clientConfig?.lifetimeConfig ?? defaultLifetimeConfig,
-          context.clientConfig?.keyPackageEqualityConfig ?? defaultKeyPackageEqualityConfig,
+          resolveClientConfig(context.clientConfig),
           context.authService,
           cipherSuite,
         ),
@@ -321,15 +314,17 @@ async function processCommit(
     content.sender.senderType === senderTypes.member ? toLeafIndex(content.sender.leafIndex) : undefined
 
   const mutableTree = state.ratchetTree.slice()
+
   const result = await applyProposals(
     state,
     mutableTree,
+    content.commit.path,
     content.commit.proposals,
     senderLeafIndex,
     pskSearch,
-    false,
     clientConfig,
     authService,
+    false,
     cs,
   )
 
@@ -344,6 +339,8 @@ async function processCommit(
       sender: content.sender,
     }
   }
+
+  if (result.needsUpdatePath && content.commit.path === undefined) throw new ValidationError("Update path is required")
 
   if (result.selfRemoved) {
     return {
@@ -360,56 +357,10 @@ async function processCommit(
     }
   }
 
-  const updatedExtensions = result.additionalResult.kind === "reinit" ? undefined : result.additionalResult.extensions
-
   const groupContextWithExtensions =
-    updatedExtensions !== undefined ? { ...state.groupContext, extensions: updatedExtensions } : state.groupContext
-
-  if (content.commit.path !== undefined) {
-    const committerLeafIndex =
-      senderLeafIndex ??
-      (result.additionalResult.kind === "externalCommit" ? result.additionalResult.newMemberLeafIndex : undefined)
-
-    if (committerLeafIndex === undefined)
-      throw new ValidationError("Cannot verify commit leaf node because no commiter leaf index found")
-
-    const oldLeafNode =
-      result.additionalResult.kind !== "externalCommit" ? getLeafNodeAt(committerLeafIndex, state) : undefined
-
-    const requiredCapabilities = findRequiredCapabilities(groupContextWithExtensions.extensions)
-
-    //TODO we could authenticate this along with any additions
-    throwIfDefined(
-      await validateLeafNodeUpdateOrCommit(
-        content.commit.path.leafNode,
-        committerLeafIndex,
-        requiredCapabilities,
-        oldLeafNode,
-        state.groupContext,
-        authService,
-        true,
-        cs.signature,
-      ),
-    )
-
-    const withSender: NewLeafNodeWithSender = {
-      kind: "update",
-      leafNode: content.commit.path.leafNode,
-      senderLeafIndex: committerLeafIndex,
-      updatePath: content.commit.path.nodes,
-    }
-
-    throwIfDefined(
-      await validateLeafNodeCredentialAndKeyUniqueness(
-        mutableTree,
-        [withSender],
-        clientConfig.keyPackageEqualityConfig,
-        requiredCapabilities,
-      ),
-    )
-  }
-
-  if (result.needsUpdatePath && content.commit.path === undefined) throw new ValidationError("Update path is required")
+    result.additionalResult.kind === "memberCommit" && result.additionalResult.extensions !== undefined
+      ? { ...state.groupContext, extensions: result.additionalResult.extensions }
+      : state.groupContext
 
   const proposalTouchedLeaves: LeafIndex[] = [...result.updatedLeaves, ...result.removedLeaves]
   const [pkp, commitSecret, newTreeHash, treeHashCache] = await applyTreeUpdate(
@@ -489,13 +440,6 @@ async function processCommit(
   }
 }
 
-function getLeafNodeAt(committerLeafIndex: LeafIndex, state: ClientState): LeafNode {
-  const leafNodeIndex = leafToNodeIndex(committerLeafIndex)
-  const oldLeafNode = state.ratchetTree[leafNodeIndex]
-  if (oldLeafNode?.nodeType !== nodeTypes.leaf) throw new InternalError("Tried to update a non-leaf node")
-  return oldLeafNode.leaf
-}
-
 async function applyTreeUpdate(
   path: UpdatePath | undefined,
   sender: Sender,
@@ -515,7 +459,7 @@ async function applyTreeUpdate(
   if (sender.senderType === senderTypes.member) {
     const touched = [...proposalTouchedLeaves, toLeafIndex(sender.leafIndex)]
     const cache = deriveTreeHashCache(mutableTree.length, state.treeHashCache, touched)
-    await applyUpdatePath(mutableTree, toLeafIndex(sender.leafIndex), path, cs.hash, cache)
+    await applyUpdatePath(mutableTree, toLeafIndex(sender.leafIndex), path, cs.hash, cache, false, excludeNodes)
 
     const newTreeHash = await treeHashRoot(mutableTree, cs.hash, cache)
 
@@ -535,7 +479,7 @@ async function applyTreeUpdate(
     const senderLeafIndex = nodeToLeafIndex(leafNodeIndex)
     const touched = [...proposalTouchedLeaves, senderLeafIndex]
     const cache = deriveTreeHashCache(mutableTree.length, state.treeHashCache, touched)
-    await applyUpdatePath(mutableTree, senderLeafIndex, path, cs.hash, cache, true)
+    await applyUpdatePath(mutableTree, senderLeafIndex, path, cs.hash, cache, true, excludeNodes)
 
     const newTreeHash = await treeHashRoot(mutableTree, cs.hash, cache)
 
@@ -570,17 +514,12 @@ async function updatePrivateKeyPath(
     excludeNodes,
     cs,
   )
-  const pathSecrets = await pathToRoot(tree, toNodeIndex(secret.nodeIndex), secret.pathSecret, cs.kdf)
+  const { pathSecrets, commitSecret } = await derivePathSecrets(tree, secret.nodeIndex, secret.pathSecret, cs.kdf)
   const newPkp = mergePrivateKeyPaths(
     state.privatePath,
-    await toPrivateKeyPath(pathSecrets, state.privatePath.leafIndex, cs),
+    await toPrivateKeyPath(pathSecrets, state.privatePath.leafIndex, cs, tree),
   )
 
-  const rootIndex = root(leafWidth(tree.length))
-  const rootSecret = pathSecrets[rootIndex]
-  if (rootSecret === undefined) throw new InternalError("Could not find secret for root")
-
-  const commitSecret = await deriveSecret(rootSecret, "path", cs.kdf)
   return [newPkp, commitSecret] as const
 }
 
@@ -625,7 +564,10 @@ export async function processKeyPackage(params: {
   state: ClientState
   keyPackage: KeyPackage
 }): Promise<ProposalAdd> {
-  const requiredCapabilities = findRequiredCapabilities(params.state.groupContext.extensions)
+  const requiredCapabilities = findExtension(
+    defaultExtensionTypes.required_capabilities,
+    params.state.groupContext.extensions,
+  )
 
   throwIfDefined(
     await validateKeyPackage(
@@ -634,10 +576,21 @@ export async function processKeyPackage(params: {
       requiredCapabilities,
       false,
       params.context.clientConfig?.lifetimeConfig ?? defaultLifetimeConfig,
-      params.context.authService,
       params.context.cipherSuite.signature,
     ),
   )
+
+  const credentialValid = await params.context.authService.validateCredentialBatch([
+    [
+      {
+        credential: params.keyPackage.leafNode.credential,
+        signaturePublicKey: params.keyPackage.leafNode.signaturePublicKey,
+      },
+    ],
+  ])
+  if (credentialValid.kind === "error")
+    throw new ValidationError(`Could not validate credential: ${credentialValid.error}`)
+
   return {
     proposalType: defaultProposalTypes.add,
     add: { keyPackage: params.keyPackage },

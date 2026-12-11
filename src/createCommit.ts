@@ -44,7 +44,6 @@ import { nodeTypes } from "./nodeType.js"
 import {
   RatchetTree,
   ratchetTreeEncoder,
-  getCredentialFromLeafIndex,
   getSignaturePublicKeyFromLeafIndex,
   removeLeafNodeMutable,
   addLeafNodeMutable,
@@ -62,22 +61,28 @@ import {
   toNodeIndex,
 } from "./treemath.js"
 import { createUpdatePath, PathSecret, firstCommonAncestor, UpdatePath, firstMatchAncestor } from "./updatePath.js"
-import { base64ToBytes, zeroOutUint8Array } from "./util/byteArray.js"
+import { base64ToBytes, bytesToBase64, zeroOutUint8Array } from "./util/byteArray.js"
 import { Welcome, encryptGroupInfo, EncryptedGroupSecrets, encryptGroupSecrets } from "./welcome.js"
 import { CryptoVerificationError, InternalError, UsageError, ValidationError } from "./mlsError.js"
 import { ClientConfig, resolveClientConfig } from "./clientConfig.js"
-import { ExtensionExternalPub, extensionsSupportedByCapabilities, GroupInfoExtension } from "./extension.js"
+import { extensionsSupportedByCapabilities, findExtension, GroupInfoExtension } from "./extension.js"
 import { encode } from "./codec/tlsEncoder.js"
 import { wireformats } from "./wireformat.js"
 import { MlsContext } from "./mlsContext.js"
 import { LeafNodePatch } from "./leafNodePatch.js"
+import { PskId, pskIdEncoder } from "./presharedkey.js"
+import { accumulatePskSecret } from "./pskIndex.js"
 
 /** @public */
 export interface CreateCommitResult {
   newState: ClientState
   welcome: MlsWelcomeMessage | undefined
+
   commit: MlsFramedMessage
   consumed: Uint8Array[]
+
+  newStateOnReject: ClientState
+  consumedOnReject: Uint8Array[]
 }
 
 /** @public */
@@ -121,13 +126,15 @@ export async function createCommitInternal(
   const res = await applyProposals(
     state,
     mutableTree,
+    undefined,
     allProposals,
     toLeafIndex(state.privatePath.leafIndex),
     pskIndex,
-    true,
     clientConfig,
     context.authService,
+    true,
     cipherSuite,
+    pskState !== undefined,
   )
 
   if (res.additionalResult.kind === "externalCommit") throw new UsageError("Cannot create externalCommit as a member")
@@ -172,7 +179,7 @@ export async function createCommitInternal(
     newPrivateKey !== undefined
       ? updateLeafKey(state.privatePath, await cipherSuite.hpke.exportPrivateKey(newPrivateKey))
       : state.privatePath,
-    await toPrivateKeyPath(pathToPathSecrets(pathSecrets), state.privatePath.leafIndex, cipherSuite),
+    await toPrivateKeyPath(pathToPathSecrets(pathSecrets), state.privatePath.leafIndex, cipherSuite, tree),
   )
 
   const lastPathSecret = pathSecrets.at(-1)
@@ -224,7 +231,7 @@ export async function createCommitInternal(
     confirmationTag,
   }
 
-  const [commit, _newTree, consumedSecrets] = await protectCommit(
+  const [commit, updatedSecretTree, consumedSecrets] = await protectCommit(
     wireAsPublicMessage,
     state,
     clientConfig,
@@ -253,7 +260,10 @@ export async function createCommitInternal(
       ? { kind: "suspendedPendingReinit", reinit: suspendedPendingReinit }
       : { kind: "active" }
 
-  const [historicalReceiverData, consumedEpochData] = addHistoricalReceiverData(state, clientConfig)
+  const currentState: ClientState = { ...state, secretTree: updatedSecretTree }
+
+  // Archive the advanced ratchet so historical data no longer references the consumed encryption secrets.
+  const [historicalReceiverData, consumedEpochData] = addHistoricalReceiverData(currentState, clientConfig)
 
   const newState: ClientState = {
     groupContext: updatedGroupContext,
@@ -273,12 +283,29 @@ export async function createCommitInternal(
   zeroOutUint8Array(epochSecrets.joinerSecret)
 
   const consumed = [...consumedSecrets, ...consumedEpochData, state.keySchedule.initSecret]
+  // Rejection must preserve the current epoch, its retained history, and any shared private path keys.
+  const newPrivateKeys = Object.entries(privateKeys.privateKeys)
+    .filter(([nodeIndex, key]) => key !== state.privatePath.privateKeys[Number(nodeIndex)])
+    .map(([, key]) => key)
+  const consumedOnReject = [
+    ...consumedSecrets,
+    ...Object.values({ ...epochSecrets.keySchedule }),
+    epochSecrets.encryptionSecret,
+    ...newPrivateKeys,
+  ]
 
   const mlsWelcome: MlsWelcomeMessage | undefined = welcome
     ? { welcome, wireformat: wireformats.mls_welcome, version: protocolVersions.mls10 }
     : undefined
 
-  return { newState, welcome: mlsWelcome, commit, consumed }
+  return {
+    newState,
+    newStateOnReject: currentState,
+    welcome: mlsWelcome,
+    commit,
+    consumed,
+    consumedOnReject,
+  }
 }
 
 /** @public */
@@ -555,6 +582,7 @@ export async function joinGroupExternal(params: {
   resync: boolean
   tree?: RatchetTree
   authenticatedData?: Uint8Array
+  psks?: PskId[]
 }): Promise<{ commit: MlsPublicMessage; newState: ClientState }> {
   const context = params.context
   const groupInfo = params.groupInfo
@@ -568,10 +596,26 @@ export async function joinGroupExternal(params: {
 
   const tree = params.tree
   const authenticatedData = params.authenticatedData ?? new Uint8Array()
+  const psks = params.psks ?? []
 
-  const externalPub = groupInfo.extensions.find(
-    (ex): ex is ExtensionExternalPub => ex.extensionType === defaultExtensionTypes.external_pub,
+  const pskIds = new Set<string>()
+  for (const psk of psks) {
+    if (psk.pskNonce.length !== cs.kdf.size) throw new ValidationError("PSK nonce must have length KDF.Nh")
+    const id = bytesToBase64(encode(pskIdEncoder, psk))
+    if (pskIds.has(id))
+      throw new ValidationError(
+        "Commit cannot contain multiple PreSharedKey proposals that reference the same PreSharedKeyID",
+      )
+    pskIds.add(id)
+  }
+  const pskSecret = await accumulatePskSecret(
+    psks,
+    makePskIndex(undefined, context.externalPsks ?? {}),
+    cs,
+    new Uint8Array(cs.kdf.size),
   )
+
+  const externalPub = findExtension(defaultExtensionTypes.external_pub, groupInfo.extensions)
 
   if (externalPub === undefined) throw new UsageError("Could not find external_pub extension")
 
@@ -581,18 +625,16 @@ export async function joinGroupExternal(params: {
   )
   if (!allExtensionsSupported) throw new UsageError("client does not support every extension in the GroupContext")
 
-  const { enc, secret: initSecret } = await exportSecret(externalPub.extensionData, cs)
+  const { enc, secret: initSecret } = await exportSecret(externalPub, cs)
 
-  //copy tree if not
-  const ratchetTree = ratchetTreeFromExtension(groupInfo) ?? tree?.slice()
+  //copy tree if not from extension
+  const mutableTree = ratchetTreeFromExtension(groupInfo) ?? tree?.slice()
 
-  if (ratchetTree === undefined) throw new UsageError("No RatchetTree passed and no ratchet_tree extension")
-
-  const mutableTree = ratchetTree
+  if (mutableTree === undefined) throw new UsageError("No RatchetTree passed and no ratchet_tree extension")
 
   throwIfDefined(
     await validateRatchetTree(
-      ratchetTree,
+      mutableTree,
       groupInfo.groupContext,
       clientConfig.lifetimeConfig,
       authService,
@@ -601,14 +643,7 @@ export async function joinGroupExternal(params: {
     ),
   )
 
-  const signaturePublicKey = getSignaturePublicKeyFromLeafIndex(ratchetTree, toLeafIndex(groupInfo.signer))
-
-  const signerCredential = getCredentialFromLeafIndex(ratchetTree, toLeafIndex(groupInfo.signer))
-
-  const credentialVerified = await authService.validateCredential(signerCredential, signaturePublicKey)
-
-  if (credentialVerified.kind === "error")
-    throw new ValidationError(`Could not validate credential: ${credentialVerified.error}`)
+  const signaturePublicKey = getSignaturePublicKeyFromLeafIndex(mutableTree, toLeafIndex(groupInfo.signer))
 
   const groupInfoSignatureVerified = await verifyGroupInfoSignature(groupInfo, signaturePublicKey, cs.signature)
 
@@ -616,7 +651,7 @@ export async function joinGroupExternal(params: {
 
   let formerLeafIndex: LeafIndex | undefined
   if (resync) {
-    const idx = ratchetTree.findIndex(
+    const idx = mutableTree.findIndex(
       (n) =>
         n !== undefined &&
         n.nodeType === nodeTypes.leaf &&
@@ -641,7 +676,7 @@ export async function joinGroupExternal(params: {
   )
 
   const privateKeyPath = updateLeafKey(
-    await toPrivateKeyPath(pathToPathSecrets(pathSecrets), nodeToLeafIndex(newLeafNodeIndex), cs),
+    await toPrivateKeyPath(pathToPathSecrets(pathSecrets), nodeToLeafIndex(newLeafNodeIndex), cs, newTree),
     await cs.hpke.exportPrivateKey(newPrivateKey),
   )
 
@@ -661,7 +696,9 @@ export async function joinGroupExternal(params: {
       ? [{ proposalType: defaultProposalTypes.remove, remove: { removed: formerLeafIndex } }, externalInitProposal]
       : [externalInitProposal]
 
-  const pskSecret = new Uint8Array(cs.kdf.size)
+  for (const psk of psks) {
+    proposals.push({ proposalType: defaultProposalTypes.psk, psk: { preSharedKeyId: psk } })
+  }
 
   const { signature, framedContent } = await createContentCommitSignature(
     groupInfo.groupContext,

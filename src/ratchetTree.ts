@@ -234,7 +234,13 @@ function condenseRatchetTreeAfterRemove(tree: RatchetTree) {
  * When the right subtree of the tree no longer has any non-blank nodes, it can be safely removed
  */
 function condenseRatchetTreeAfterRemoveMutable(tree: RatchetTree) {
-  return extendRatchetTree(stripBlankNodesMutable(tree))
+  stripBlankNodesMutable(tree)
+  if (tree.length === 0) {
+    // Keep a blank root so an external resync can replace the sole member at leaf 0.
+    tree.push(undefined)
+    return tree
+  }
+  return extendRatchetTree(tree)
 }
 
 export function resolution(tree: (Node | undefined)[], nodeIndex: NodeIndex): NodeIndex[] {
@@ -263,15 +269,6 @@ export function resolution(tree: (Node | undefined)[], nodeIndex: NodeIndex): No
 
   const unmerged = node.nodeType === nodeTypes.parent ? node.parent.unmergedLeaves : []
   return [nodeIndex, ...unmerged.map((u) => leafToNodeIndex(toLeafIndex(u)))]
-}
-
-export function filteredDirectPath(leafIndex: LeafIndex, tree: RatchetTree): NodeIndex[] {
-  const leafNodeIndex = leafToNodeIndex(leafIndex)
-  const leafWidth = nodeToLeafIndex(toNodeIndex(tree.length))
-  const cp = copath(leafNodeIndex, leafWidth)
-  // the filtered direct path of a leaf node L is the node's direct path,
-  // with any node removed whose child on the copath of L has an empty resolution
-  return directPath(leafNodeIndex, leafWidth).filter((_nodeIndex, n) => resolution(tree, cp[n]!).length !== 0)
 }
 
 export function filteredDirectPathAndCopathResolution(
