@@ -27,7 +27,7 @@
     "@hpke/dhkem-x448": "1.8.1",
     "@hpke/hybridkem-x-wing": "0.7.1",
     "@hpke/ml-kem": "0.3.1",
-    "@noble/ciphers": "2.4.0",
+    "@noble/ciphers": "2.5.0",
     "@noble/curves": "2.5.0",
     "@noble/hashes": "2.4.0",
     "@noble/post-quantum": "0.7.1"
@@ -62,7 +62,7 @@
     "@hpke/hybridkem-x-wing": "0.7.1",
     "@hpke/ml-kem": "0.3.1",
     "@microsoft/api-extractor": "7.60.2",
-    "@noble/ciphers": "2.4.0",
+    "@noble/ciphers": "2.5.0",
     "@noble/curves": "2.5.0",
     "@noble/hashes": "2.4.0",
     "@noble/post-quantum": "0.7.1",
