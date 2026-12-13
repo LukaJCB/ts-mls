@@ -73,6 +73,10 @@ export async function validateRatchetTree(
 
   const batchBuilder = initBatchBuilder<CredentialWithKey>(authService.batchSize)
 
+  // Leaf node checks (which verify a signature each) run concurrently and are awaited after the loop. They are
+  // settled so that a check still running when the loop returns early does not become an unhandled rejection.
+  const leafNodeChecks: Promise<{ err: MlsError | undefined } | { thrown: unknown }>[] = []
+
   for (const [i, n] of tree.entries()) {
     const nodeIndex = toNodeIndex(i)
     if (n?.nodeType === nodeTypes.leaf) {
@@ -97,18 +101,22 @@ export async function validateRatchetTree(
         }
       }
 
-      const err =
+      const check =
         n.leaf.leafNodeSource === leafNodeSources.key_package
-          ? await validateLeafNodeKeyPackage(n.leaf, requiredCapabilities, false, config, cs.signature)
-          : await validateLeafNodeUpdateOrCommit(
+          ? validateLeafNodeKeyPackage(n.leaf, requiredCapabilities, false, config, cs.signature)
+          : validateLeafNodeUpdateOrCommit(
               n.leaf,
               nodeToLeafIndex(nodeIndex),
               requiredCapabilities,
               groupContext,
               cs.signature,
             )
-
-      if (err !== undefined) return err
+      leafNodeChecks.push(
+        check.then(
+          (err) => ({ err }),
+          (thrown: unknown) => ({ thrown }),
+        ),
+      )
 
       addBatchBuilder(batchBuilder, { credential: n.leaf.credential, signaturePublicKey: n.leaf.signaturePublicKey })
     } else if (n?.nodeType === nodeTypes.parent) {
@@ -140,6 +148,11 @@ export async function validateRatchetTree(
         }
       }
     }
+  }
+
+  for (const result of await Promise.all(leafNodeChecks)) {
+    if ("thrown" in result) throw result.thrown
+    if (result.err !== undefined) return result.err
   }
 
   const batches = finalizeBatchBuilder(batchBuilder)

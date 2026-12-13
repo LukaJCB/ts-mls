@@ -9,7 +9,17 @@ import { InternalError } from "./mlsError.js"
 import { nodeTypeDecoder, nodeTypeEncoder, nodeTypes } from "./nodeType.js"
 import { ParentNode, parentNodeEncoder, parentNodeDecoder } from "./parentNode.js"
 import { RatchetTree } from "./ratchetTree.js"
-import { rootFromNodeWidth, isLeaf, nodeToLeafIndex, left, right, NodeIndex } from "./treemath.js"
+import {
+  rootFromNodeWidth,
+  isLeaf,
+  nodeToLeafIndex,
+  left,
+  right,
+  NodeIndex,
+  LeafIndex,
+  leafToNodeIndex,
+  level,
+} from "./treemath.js"
 
 type TreeHashInput = LeafNodeHashInput | ParentNodeHashInput
 type LeafNodeHashInput = {
@@ -123,4 +133,64 @@ export async function treeHash(
 
   if (mutableTreeHashCache !== undefined) mutableTreeHashCache[subtreeIndex] = result
   return result
+}
+
+/**
+ * Computes the tree hash of the subtree at `subtreeIndex` as if the leaves in `removedLeaves` were blank and removed
+ * from every unmerged_leaves list. This is the same value as `treeHash(removeLeaves(tree, removedLeaves), subtreeIndex, h)`,
+ * the "original sibling tree hash" of RFC 9420 section 7.9.2.
+ *
+ * Subtrees that contain none of the removed leaves are unchanged, so their hashes come from `mutableTreeHashCache`.
+ * Only the nodes on the paths from the removed leaves up to `subtreeIndex` are hashed again. Those results are not
+ * cached, since they do not describe the actual tree.
+ */
+export async function treeHashWithoutLeaves(
+  tree: RatchetTree,
+  subtreeIndex: NodeIndex,
+  removedLeaves: LeafIndex[],
+  h: Hash,
+  mutableTreeHashCache: TreeHashCache,
+): Promise<Uint8Array> {
+  const removed = new Set<number>(removedLeaves)
+  const removedNodes = removedLeaves.map(leafToNodeIndex)
+
+  const containsRemovedLeaf = (nodeIndex: NodeIndex): boolean => {
+    const span = (1 << level(nodeIndex)) - 1
+    return removedNodes.some((r) => r >= nodeIndex - span && r <= nodeIndex + span)
+  }
+
+  async function hash(nodeIndex: NodeIndex): Promise<Uint8Array> {
+    if (!containsRemovedLeaf(nodeIndex)) return treeHash(tree, nodeIndex, h, mutableTreeHashCache)
+
+    if (isLeaf(nodeIndex)) {
+      return h.digest(
+        encode(leafNodeHashInputEncoder, {
+          nodeType: nodeTypes.leaf,
+          leafIndex: nodeToLeafIndex(nodeIndex),
+          leafNode: undefined,
+        }),
+      )
+    }
+
+    const parentNode = tree[nodeIndex]
+    if (parentNode?.nodeType === nodeTypes.leaf) throw new InternalError("Somehow found leaf node in parent position")
+    const leftHash = await hash(left(nodeIndex))
+    const rightHash = await hash(right(nodeIndex))
+    return h.digest(
+      encode(parentNodeHashInputEncoder, {
+        nodeType: nodeTypes.parent,
+        parentNode:
+          parentNode === undefined
+            ? undefined
+            : {
+                ...parentNode.parent,
+                unmergedLeaves: parentNode.parent.unmergedLeaves.filter((l) => !removed.has(l)),
+              },
+        leftHash,
+        rightHash,
+      }),
+    )
+  }
+
+  return hash(subtreeIndex)
 }

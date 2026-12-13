@@ -3,8 +3,8 @@ import { contramapBufferEncoders, Encoder, encode } from "./codec/tlsEncoder.js"
 import { varLenDataDecoder, varLenDataEncoder } from "./codec/variableLength.js"
 import { Hash } from "./crypto/hash.js"
 import { InternalError } from "./mlsError.js"
-import { findFirstNonBlankAncestor, Node, RatchetTree, removeLeaves } from "./ratchetTree.js"
-import { treeHash, TreeHashCache } from "./treeHash.js"
+import { findFirstNonBlankAncestor, Node, RatchetTree } from "./ratchetTree.js"
+import { treeHash, TreeHashCache, treeHashWithoutLeaves } from "./treeHash.js"
 import { isLeaf, LeafIndex, leafWidth, left, NodeIndex, right, root, toNodeIndex } from "./treemath.js"
 import { nodeTypes } from "./nodeType.js"
 import { leafNodeSources } from "./leafNodeSource.js"
@@ -89,15 +89,18 @@ async function parentHashCoverage(
       let currentNode: Node | undefined = node
 
       while (currentIndex !== rootIndex) {
+        // A node without a parent hash (such as a leaf added by a key package) ends the chain, so its parent
+        // hash does not need to be calculated.
+        const expectedParentHash = getParentHash(currentNode)
+        if (expectedParentHash === undefined) break
+
         const [parentHash, parentHashNodeIndex] = await memoedCalculate(currentIndex)
 
         if (parentHashNodeIndex === undefined) {
           throw new InternalError("Reached root before completing parent hash coeverage")
         }
 
-        const expectedParentHash = getParentHash(currentNode)
-
-        if (expectedParentHash !== undefined && constantTimeEqual(parentHash, expectedParentHash)) {
+        if (constantTimeEqual(parentHash, expectedParentHash)) {
           covered.push(parentHashNodeIndex)
         } else {
           break
@@ -159,7 +162,7 @@ export async function calculateParentHash(
   const originalSiblingTreeHash =
     unmerged.length === 0
       ? await treeHash(tree, siblingIndex, h, mutableTreeHashCache)
-      : await treeHash(removeLeaves(tree, unmerged as LeafIndex[]), siblingIndex, h)
+      : await treeHashWithoutLeaves(tree, siblingIndex, unmerged as LeafIndex[], h, mutableTreeHashCache)
 
   const input = {
     encryptionKey: parentNode.parent.hpkePublicKey,
