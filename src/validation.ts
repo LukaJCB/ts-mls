@@ -1,6 +1,7 @@
 import { AuthenticationService, CredentialWithKey } from "./authenticationService.js"
 import { CiphersuiteImpl } from "./crypto/ciphersuite.js"
 import { defaultExtensionTypes } from "./defaultExtensionType.js"
+import { defaultProposalTypes } from "./defaultProposalType.js"
 
 import { GroupContextExtension, findExtension } from "./extension.js"
 import { GroupContext } from "./groupContext.js"
@@ -9,7 +10,7 @@ import { LifetimeConfig } from "./lifetimeConfig.js"
 import { MlsError, ValidationError, InternalError, CryptoVerificationError, UsageError } from "./mlsError.js"
 import { nodeTypes } from "./nodeType.js"
 import { verifyParentHashes } from "./parentHash.js"
-import { Reinit } from "./proposal.js"
+import { Proposal, Reinit } from "./proposal.js"
 import { RatchetTree } from "./ratchetTree.js"
 import { TreeHashCache, treeHashRoot } from "./treeHash.js"
 import {
@@ -26,6 +27,8 @@ import { constantTimeEqual } from "./util/constantTimeCompare.js"
 import { addBatchBuilder, finalizeBatchBuilder, initBatchBuilder } from "./util/batchBuilder.js"
 import { chunk } from "./util/array.js"
 import { validateLeafNodeKeyPackage, validateLeafNodeUpdateOrCommit } from "./validationStructural.js"
+import { appDataUpdateProposalType } from "./appDataUpdate.js"
+import { appDataDictionaryExtensionType } from "./appDataDictionary.js"
 
 export async function validateExternalSenders(
   extensions: GroupContextExtension[],
@@ -178,4 +181,54 @@ export function throwIfDefined(err: MlsError | undefined): void {
 export function validateReinit(reinit: Reinit, gc: GroupContext): ValidationError | undefined {
   if (reinit.version < gc.version)
     return new ValidationError("A ReInit proposal cannot use a version less than the version for the current group")
+}
+
+export function validateAppDataUpdateProposals(
+  allProposals: readonly { proposal: Proposal }[],
+  gceExtensions: GroupContextExtension[] | undefined,
+  currentExtensions: GroupContextExtension[],
+): ValidationError | undefined {
+  const proposalTypes = allProposals.map(({ proposal }) => proposal.proposalType)
+  const firstAppDataUpdate = proposalTypes.indexOf(appDataUpdateProposalType)
+
+  // AppDataUpdate proposals are processed after all other proposals, so they must
+  // appear after a GroupContextExtensions proposal in the proposal list
+  if (firstAppDataUpdate !== -1) {
+    const lastGroupContextExtensions = proposalTypes.lastIndexOf(defaultProposalTypes.group_context_extensions)
+    if (lastGroupContextExtensions > firstAppDataUpdate)
+      return new ValidationError("AppDataUpdate proposals must appear after a GroupContextExtensions proposal")
+  }
+
+  // When required_capabilities includes the AppDataUpdate proposal type, a
+  // GroupContextExtensions proposal must not add, remove, or modify the
+  // app_data_dictionary extension. The dictionary is protected when either the
+  // current group context or the proposed extensions require the AppDataUpdate
+  // proposal type, so the protection cannot be bypassed by simultaneously
+  // dropping the capability and modifying the dictionary
+  if (gceExtensions !== undefined) {
+    const requiresAppDataUpdate = (extensions: GroupContextExtension[]) =>
+      findExtension(defaultExtensionTypes.required_capabilities, extensions)?.proposalTypes.includes(
+        appDataUpdateProposalType,
+      ) === true
+
+    if (requiresAppDataUpdate(currentExtensions) || requiresAppDataUpdate(gceExtensions)) {
+      const currentDictionary = currentExtensions.find(
+        (e) => e.extensionType === appDataDictionaryExtensionType,
+      )?.extensionData
+      const proposedDictionary = gceExtensions.find(
+        (e) => e.extensionType === appDataDictionaryExtensionType,
+      )?.extensionData
+
+      const dictionaryUnchanged =
+        currentDictionary === undefined
+          ? proposedDictionary === undefined
+          : proposedDictionary !== undefined &&
+            constantTimeEqual(currentDictionary as Uint8Array, proposedDictionary as Uint8Array)
+
+      if (!dictionaryUnchanged)
+        return new ValidationError(
+          "GroupContextExtensions proposal cannot modify the app_data_dictionary extension when required capabilities include the AppDataUpdate proposal type",
+        )
+    }
+  }
 }

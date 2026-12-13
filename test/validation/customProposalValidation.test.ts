@@ -26,7 +26,9 @@ import { proposalOrRefTypes } from "../../src/proposalOrRefType.js"
 import { wireformats } from "../../src/wireformat.js"
 import { testEveryoneCanMessageEveryone } from "../scenario/common.js"
 
-const customTypes = [0x0008, 0x000a, 0xf000]
+// Types 0x0008-0x000a are assigned by draft-ietf-mls-extensions (app_data_update, app_ephemeral, self_remove),
+// so only use the private-use range here
+const customTypes = [0xf000, 0xf001, 0xf002]
 const unsupportedTypes = [...customTypes, greaseValues[0]]
 const customProposal = (proposalType = 0xf000): ProposalCustom => ({ proposalType, proposalData: new Uint8Array([42]) })
 
