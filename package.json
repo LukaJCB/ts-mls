@@ -78,7 +78,7 @@
     "playwright": "^1.52.0",
     "prettier": "3.10.2",
     "tinybench": "6.2.5",
-    "tsx": "4.23.15",
+    "tsx": "4.23.16",
     "typescript": "6.0.3",
     "typescript-docs-verifier": "3.0.2",
     "typescript-eslint": "8.75.0",
