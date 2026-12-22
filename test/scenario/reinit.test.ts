@@ -1,5 +1,7 @@
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { joinGroupFromReinit, reinitCreateNewGroup, reinitGroup } from "../../src/resumption.js"
+import type { CryptoProvider } from "../../src/crypto/provider.js"
+import { defaultCapabilities } from "../../src/defaultCapabilities.js"
 import { Credential } from "../../src/credential.js"
 import { defaultCredentialTypes } from "../../src/defaultCredentialType.js"
 import { CiphersuiteName, ciphersuites } from "../../src/crypto/ciphersuite.js"
@@ -23,7 +25,29 @@ test.concurrent.each(Object.keys(ciphersuites))(`Reinit %s`, async (cs) => {
   await reinit(cs as CiphersuiteName)
 })
 
-async function reinit(cipherSuite: CiphersuiteName) {
+test("Reinit into a custom suite by numeric ID", async () => {
+  const id = 0xff01
+  const base = await getCiphersuiteImpl("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519")
+  const provider: CryptoProvider = {
+    async getCiphersuiteImpl(requestedId) {
+      expect(requestedId).toBe(id)
+      return { ...base, id }
+    },
+  }
+  await reinit("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519", id, provider)
+})
+
+test.each([0, -1, 1.5, 0x10001, NaN])("rejects invalid ciphersuite ID %s", async (id) => {
+  await expect(getCiphersuiteImpl(id)).rejects.toThrow(UsageError)
+})
+
+async function reinit(
+  cipherSuite: CiphersuiteName,
+  newCiphersuite: CiphersuiteName | number = getRandomElement(Object.keys(ciphersuites)) as CiphersuiteName,
+  provider?: CryptoProvider,
+) {
+  const capabilities = defaultCapabilities()
+  if (typeof newCiphersuite === "number") capabilities.ciphersuites.push(newCiphersuite)
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -31,6 +55,7 @@ async function reinit(cipherSuite: CiphersuiteName) {
     identity: new TextEncoder().encode("alice"),
   }
   const alice = await generateKeyPackage({
+    capabilities,
     credential: aliceCredential,
     cipherSuite: impl,
   })
@@ -49,6 +74,7 @@ async function reinit(cipherSuite: CiphersuiteName) {
     identity: new TextEncoder().encode("bob"),
   }
   const bob = await generateKeyPackage({
+    capabilities,
     credential: bobCredential,
     cipherSuite: impl,
   })
@@ -81,8 +107,6 @@ async function reinit(cipherSuite: CiphersuiteName) {
     privateKeys: bob.privatePackage,
     ratchetTree: aliceGroup.ratchetTree,
   })
-
-  const newCiphersuite = getRandomElement(Object.keys(ciphersuites)) as CiphersuiteName
 
   const newGroupId = new TextEncoder().encode("new-group1")
 
@@ -124,14 +148,16 @@ async function reinit(cipherSuite: CiphersuiteName) {
     }),
   ).rejects.toThrow(UsageError)
 
-  const newImpl = await getCiphersuiteImpl(newCiphersuite)
+  const newImpl = await getCiphersuiteImpl(newCiphersuite, provider)
 
   const bobNewKeyPackage = await generateKeyPackage({
+    capabilities,
     credential: bobCredential,
     cipherSuite: newImpl,
   })
 
   const aliceNewKeyPackage = await generateKeyPackage({
+    capabilities,
     credential: aliceCredential,
     cipherSuite: newImpl,
   })
@@ -144,6 +170,7 @@ async function reinit(cipherSuite: CiphersuiteName) {
     memberKeyPackages: [bobNewKeyPackage.publicPackage],
     groupId: newGroupId,
     cipherSuite: newCiphersuite,
+    provider,
     wireAsPublicMessage: true,
     leafNodePatch: {},
   })
@@ -161,6 +188,7 @@ async function reinit(cipherSuite: CiphersuiteName) {
       cipherSuite: impl,
       authService: unsafeTestingAuthenticationService,
     },
+    provider,
     suspendedState: bobGroup,
     welcome: resumeGroupResult.welcome!.welcome,
     keyPackage: bobNewKeyPackage.publicPackage,
@@ -168,6 +196,7 @@ async function reinit(cipherSuite: CiphersuiteName) {
     ratchetTree: aliceGroup.ratchetTree,
   })
 
+  expect(bobGroup.groupContext.cipherSuite).toBe(newImpl.id)
   await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], newImpl)
   await checkHpkeKeysMatch(aliceGroup, newImpl)
   await checkHpkeKeysMatch(bobGroup, newImpl)

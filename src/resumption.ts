@@ -1,7 +1,7 @@
 import { ClientState, createGroup, joinGroupInternal } from "./clientState.js"
 import { CreateCommitResult, createCommit, createCommitInternal } from "./createCommit.js"
-import { ciphersuites, CiphersuiteName, CiphersuiteImpl } from "./crypto/ciphersuite.js"
-import { getCiphersuiteImpl } from "./crypto/getCiphersuiteImpl.js"
+import { CiphersuiteName, CiphersuiteImpl } from "./crypto/ciphersuite.js"
+import { getCiphersuiteImpl, resolveCiphersuiteId } from "./crypto/getCiphersuiteImpl.js"
 import { defaultCryptoProvider } from "./crypto/implementation/default/provider.js"
 import { CryptoProvider } from "./crypto/provider.js"
 import { GroupContextExtension } from "./extension.js"
@@ -26,7 +26,7 @@ export async function reinitGroup(params: {
   state: ClientState
   groupId: Uint8Array
   version: ProtocolVersionName
-  cipherSuite: CiphersuiteName
+  cipherSuite: CiphersuiteName | number
   extensions?: GroupContextExtension[]
 }): Promise<CreateCommitResult> {
   const { context, state, groupId, version, cipherSuite, extensions } = params
@@ -37,7 +37,7 @@ export async function reinitGroup(params: {
     reinit: {
       groupId,
       version: protocolVersions[version],
-      cipherSuite: ciphersuites[cipherSuite],
+      cipherSuite: resolveCiphersuiteId(cipherSuite),
       extensions: extensions ?? [],
     },
   }
@@ -57,7 +57,7 @@ export async function reinitCreateNewGroup(params: {
   privateKeyPackage: PrivateKeyPackage
   memberKeyPackages: KeyPackage[]
   groupId: Uint8Array
-  cipherSuite: CiphersuiteName
+  cipherSuite: CiphersuiteName | number
   extensions?: GroupContextExtension[]
   provider?: CryptoProvider
   ratchetTreeExtension?: boolean

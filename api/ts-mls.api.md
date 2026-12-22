@@ -668,7 +668,7 @@ export interface GenerationSecret {
 }
 
 // @public (undocumented)
-export function getCiphersuiteImpl(cs: CiphersuiteName, provider?: CryptoProvider): Promise<CiphersuiteImpl>;
+export function getCiphersuiteImpl(cs: CiphersuiteName | number, provider?: CryptoProvider): Promise<CiphersuiteImpl>;
 
 // @public (undocumented)
 export function getCredentialFromLeafIndex(ratchetTree: RatchetTree, leafIndex: LeafIndex): Credential_2;
@@ -1604,7 +1604,7 @@ export function reinitCreateNewGroup(params: {
     privateKeyPackage: PrivateKeyPackage;
     memberKeyPackages: KeyPackage[];
     groupId: Uint8Array;
-    cipherSuite: CiphersuiteName;
+    cipherSuite: CiphersuiteName | number;
     extensions?: GroupContextExtension[];
     provider?: CryptoProvider;
     ratchetTreeExtension?: boolean;
@@ -1618,7 +1618,7 @@ export function reinitGroup(params: {
     state: ClientState;
     groupId: Uint8Array;
     version: ProtocolVersionName;
-    cipherSuite: CiphersuiteName;
+    cipherSuite: CiphersuiteName | number;
     extensions?: GroupContextExtension[];
 }): Promise<CreateCommitResult>;
 
