@@ -38,7 +38,7 @@ test("Reinit into a custom suite by numeric ID", async () => {
 })
 
 test.each([0, -1, 1.5, 0x10001, NaN])("rejects invalid ciphersuite ID %s", async (id) => {
-  await expect(getCiphersuiteImpl(id)).rejects.toThrow(UsageError)
+  await expect(reinit("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519", id)).rejects.toThrow("Invalid ciphersuite ID")
 })
 
 async function reinit(
@@ -47,7 +47,7 @@ async function reinit(
   provider?: CryptoProvider,
 ) {
   const capabilities = defaultCapabilities()
-  if (typeof newCiphersuite === "number") capabilities.ciphersuites.push(newCiphersuite)
+  if (provider && typeof newCiphersuite === "number") capabilities.ciphersuites.push(newCiphersuite)
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -148,7 +148,10 @@ async function reinit(
     }),
   ).rejects.toThrow(UsageError)
 
-  const newImpl = await getCiphersuiteImpl(newCiphersuite, provider)
+  const newImpl =
+    typeof newCiphersuite === "number"
+      ? await provider!.getCiphersuiteImpl(newCiphersuite)
+      : await getCiphersuiteImpl(newCiphersuite)
 
   const bobNewKeyPackage = await generateKeyPackage({
     capabilities,

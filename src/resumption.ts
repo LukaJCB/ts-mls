@@ -1,7 +1,6 @@
 import { ClientState, createGroup, joinGroupInternal } from "./clientState.js"
 import { CreateCommitResult, createCommit, createCommitInternal } from "./createCommit.js"
-import { CiphersuiteName, CiphersuiteImpl } from "./crypto/ciphersuite.js"
-import { getCiphersuiteImpl, resolveCiphersuiteId } from "./crypto/getCiphersuiteImpl.js"
+import { ciphersuites, CiphersuiteName, CiphersuiteImpl } from "./crypto/ciphersuite.js"
 import { defaultCryptoProvider } from "./crypto/implementation/default/provider.js"
 import { CryptoProvider } from "./crypto/provider.js"
 import { GroupContextExtension } from "./extension.js"
@@ -19,6 +18,12 @@ import { credentialEquals } from "./credential.js"
 import { nodeTypes } from "./nodeType.js"
 import { CredentialBatchItem, CredentialWithKey } from "./authenticationService.js"
 import { chunk } from "./util/array.js"
+
+function resolveCiphersuiteId(cs: CiphersuiteName | number): number {
+  const id = typeof cs === "number" ? cs : ciphersuites[cs]
+  if (!Number.isInteger(id) || id < 1 || id > 0xffff) throw new UsageError("Invalid ciphersuite ID")
+  return id
+}
 
 /** @public */
 export async function reinitGroup(params: {
@@ -79,7 +84,7 @@ export async function reinitCreateNewGroup(params: {
     leafNodePatch,
   } = params
   const authService = context.authService
-  const cs = await getCiphersuiteImpl(cipherSuite, provider ?? defaultCryptoProvider)
+  const cs = await (provider ?? defaultCryptoProvider).getCiphersuiteImpl(resolveCiphersuiteId(cipherSuite))
   const newGroup = await createGroup({
     context: { ...context, cipherSuite: cs },
     groupId,

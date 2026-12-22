@@ -126,6 +126,6 @@ let aliceGroup = await createGroup({
 
 ## Reinitializing into a custom suite
 
-Pass the numeric suite ID as `cipherSuite` to both `reinitGroup` and `reinitCreateNewGroup`. Before proposing ReInit, confirm that all members support the target suite and resolve it locally with `await getCiphersuiteImpl(id, provider)`. The proposal checks the ID range only. Once the commit takes effect, the old group is suspended.
+Pass the numeric suite ID as `cipherSuite` to both `reinitGroup` and `reinitCreateNewGroup`. Before proposing ReInit, confirm that all members support the target suite and resolve it locally with `await provider.getCiphersuiteImpl(id)`. The proposal checks the ID range only. Once the commit takes effect, the old group is suspended.
 
 Supply the same custom `provider` to `reinitCreateNewGroup` and `joinGroupFromReinit`. Each new KeyPackage must advertise the target suite in its capabilities.

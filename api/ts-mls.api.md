@@ -668,7 +668,7 @@ export interface GenerationSecret {
 }
 
 // @public (undocumented)
-export function getCiphersuiteImpl(cs: CiphersuiteName | number, provider?: CryptoProvider): Promise<CiphersuiteImpl>;
+export function getCiphersuiteImpl(cs: CiphersuiteName, provider?: CryptoProvider): Promise<CiphersuiteImpl>;
 
 // @public (undocumented)
 export function getCredentialFromLeafIndex(ratchetTree: RatchetTree, leafIndex: LeafIndex): Credential_2;
