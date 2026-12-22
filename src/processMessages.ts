@@ -46,7 +46,7 @@ import { constantTimeEqual } from "./util/constantTimeCompare.js"
 import { contentTypes } from "./contentType.js"
 import { AuthenticationService } from "./authenticationService.js"
 import type { MlsContext } from "./mlsContext.js"
-import { ClientConfig, defaultClientConfig } from "./clientConfig.js"
+import { ClientConfig, resolveClientConfig } from "./clientConfig.js"
 import { defaultLifetimeConfig } from "./lifetimeConfig.js"
 import { KeyPackage } from "./keyPackage.js"
 import { ProposalAdd } from "./proposal.js"
@@ -91,7 +91,7 @@ export async function processPrivateMessage(params: {
   const pskSearch = makePskIndex(state, context.externalPsks ?? {})
   const auth = context.authService
   const cb = params.callback ?? acceptAll
-  const clientConfig = context.clientConfig ?? defaultClientConfig
+  const clientConfig = resolveClientConfig(context.clientConfig)
 
   const pm = params.privateMessage
 
@@ -201,7 +201,7 @@ export async function processPrivateMessage(params: {
           result.content,
           result.content.content.proposal,
           toLeafIndex(result.senderLeafIndex),
-          context.clientConfig ?? defaultClientConfig,
+          resolveClientConfig(context.clientConfig),
           context.authService,
           cipherSuite,
         ),
@@ -234,7 +234,7 @@ export async function processPublicMessage(params: {
   const cipherSuite = context.cipherSuite
   const pskSearch = makePskIndex(state, context.externalPsks ?? {})
   const auth = context.authService
-  const clientConfig = context.clientConfig ?? defaultClientConfig
+  const clientConfig = resolveClientConfig(context.clientConfig)
 
   const pm = params.publicMessage
   const callback = params.callback ?? acceptAll
@@ -271,7 +271,7 @@ export async function processPublicMessage(params: {
           content,
           content.content.proposal,
           getSenderLeafNodeIndex(content.content.sender),
-          context.clientConfig ?? defaultClientConfig,
+          resolveClientConfig(context.clientConfig),
           context.authService,
           cipherSuite,
         ),
@@ -535,7 +535,7 @@ export async function processMessage(params: {
   const authService = context.authService
   const cs = context.cipherSuite
   const externalPsks = context.externalPsks ?? {}
-  const clientConfig = context.clientConfig ?? defaultClientConfig
+  const clientConfig = resolveClientConfig(context.clientConfig)
 
   const message = params.message
   const action = params.callback ?? acceptAll

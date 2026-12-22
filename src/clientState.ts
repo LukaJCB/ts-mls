@@ -48,6 +48,7 @@ import { ProposalOrRef, proposalOrRefTypes } from "./proposalOrRefType.js"
 import {
   ExternalInit,
   GroupContextExtensions,
+  isAppDataUpdateProposal,
   isDefaultProposal,
   Proposal,
   ProposalAdd,
@@ -57,6 +58,7 @@ import {
   Reinit,
 } from "./proposal.js"
 import { defaultProposalTypes } from "./defaultProposalType.js"
+import { AppDataUpdate, applyAppDataUpdates, appDataUpdateProposalType } from "./appDataUpdate.js"
 import { pathToRoot } from "./pathSecrets.js"
 import {
   PrivateKeyPath,
@@ -92,7 +94,7 @@ import { protocolVersions } from "./protocolVersion.js"
 import { firstCommonAncestor, UpdatePath } from "./updatePath.js"
 import { decryptGroupInfo, decryptGroupSecrets, Welcome } from "./welcome.js"
 import { AuthenticationService } from "./authenticationService.js"
-import { ClientConfig, defaultClientConfig } from "./clientConfig.js"
+import { ClientConfig, resolveClientConfig } from "./clientConfig.js"
 import { Encoder, contramapBufferEncoders, encode } from "./codec/tlsEncoder.js"
 
 import {
@@ -109,7 +111,13 @@ import { epochReceiverDataDecoder, EpochReceiverData, epochReceiverDataEncoder }
 import { Decoder, mapDecoders } from "./codec/tlsDecoder.js"
 import { deriveSecret } from "./crypto/kdf.js"
 import { MlsContext } from "./mlsContext.js"
-import { throwIfDefined, validateReinit, validateRatchetTree, validateExternalSenders } from "./validation.js"
+import {
+  throwIfDefined,
+  validateReinit,
+  validateRatchetTree,
+  validateExternalSenders,
+  validateAppDataUpdateProposals,
+} from "./validation.js"
 import { SignatureKeyPair } from "./signatureKeyPair.js"
 import { RequiredCapabilities } from "./requiredCapabilities.js"
 import { defaultExtensionTypes } from "./defaultExtensionType.js"
@@ -299,6 +307,10 @@ export function checkCanSendHandshakeMessages(state: ClientState): void {
     throw new UsageError("Cannot send messages while Group is suspended pending reinit")
   else if (state.groupActiveState.kind === "removedFromGroup")
     throw new UsageError("Cannot send messages after being removed from group")
+}
+
+function extractAppDataUpdates(allProposals: readonly { proposal: Proposal }[]): AppDataUpdate[] {
+  return allProposals.flatMap(({ proposal }) => (isAppDataUpdateProposal(proposal) ? [proposal.appDataUpdate] : []))
 }
 
 export interface ApplyProposalsResult {
@@ -646,7 +658,26 @@ export async function applyProposals(
     }
   }
 
-  const newExtensions = processedProposals.leafValidation.groupContextExtensions?.groupContextExtensions
+  const gceExtensions = processedProposals.leafValidation.groupContextExtensions?.groupContextExtensions
+
+  // AppDataUpdate proposals are applied after all other proposals, on top of the
+  // (possibly GroupContextExtensions-updated) extensions. External commits and
+  // reinit commits cannot contain them (rejected in preprocessProposals)
+  let newExtensions = gceExtensions
+  if (processedProposals.kind === "memberCommit") {
+    throwIfDefined(
+      validateAppDataUpdateProposals(processedProposals.allProposals, gceExtensions, state.groupContext.extensions),
+    )
+
+    const appDataUpdates = extractAppDataUpdates(processedProposals.allProposals)
+
+    if (appDataUpdates.length > 0)
+      newExtensions = applyAppDataUpdates(
+        gceExtensions ?? state.groupContext.extensions,
+        appDataUpdates,
+        clientConfig.appDataUpdateCallback,
+      )
+  }
 
   const { addedLeafNodes, updatedLeaves, removedLeaves } = applyTreeMutations(mutableTree, processedProposals)
 
@@ -656,7 +687,12 @@ export async function applyProposals(
     processedProposals.allProposals.length === 0 ||
     processedProposals.allProposals.some(({ proposal }) => {
       const t = proposal.proposalType
-      return t !== defaultProposalTypes.add && t !== defaultProposalTypes.psk && t !== defaultProposalTypes.reinit
+      return (
+        t !== defaultProposalTypes.add &&
+        t !== defaultProposalTypes.psk &&
+        t !== defaultProposalTypes.reinit &&
+        t !== appDataUpdateProposalType
+      )
     })
 
   const proposalsData: ApplyProposalsData = await deriveProposalsData(
@@ -798,7 +834,7 @@ export async function joinGroupInternal(params: {
   const pskSearch = makePskIndex(params.resumingFromState, context.externalPsks ?? {})
   const authService = context.authService
   const cs = context.cipherSuite
-  const clientConfig = context.clientConfig ?? defaultClientConfig
+  const clientConfig = resolveClientConfig(context.clientConfig)
 
   const ratchetTree = params.ratchetTree
   const resumingFromState = params.resumingFromState
