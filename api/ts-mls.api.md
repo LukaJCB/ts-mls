@@ -1604,7 +1604,7 @@ export function reinitCreateNewGroup(params: {
     privateKeyPackage: PrivateKeyPackage;
     memberKeyPackages: KeyPackage[];
     groupId: Uint8Array;
-    cipherSuite: CiphersuiteName;
+    cipherSuite: CiphersuiteName | number;
     extensions?: GroupContextExtension[];
     provider?: CryptoProvider;
     ratchetTreeExtension?: boolean;
@@ -1618,7 +1618,7 @@ export function reinitGroup(params: {
     state: ClientState;
     groupId: Uint8Array;
     version: ProtocolVersionName;
-    cipherSuite: CiphersuiteName;
+    cipherSuite: CiphersuiteName | number;
     extensions?: GroupContextExtension[];
 }): Promise<CreateCommitResult>;
 

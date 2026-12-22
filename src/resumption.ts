@@ -1,7 +1,6 @@
 import { ClientState, createGroup, joinGroupInternal } from "./clientState.js"
 import { CreateCommitResult, createCommit, createCommitInternal } from "./createCommit.js"
 import { ciphersuites, CiphersuiteName, CiphersuiteImpl } from "./crypto/ciphersuite.js"
-import { getCiphersuiteImpl } from "./crypto/getCiphersuiteImpl.js"
 import { defaultCryptoProvider } from "./crypto/implementation/default/provider.js"
 import { CryptoProvider } from "./crypto/provider.js"
 import { GroupContextExtension } from "./extension.js"
@@ -20,13 +19,19 @@ import { nodeTypes } from "./nodeType.js"
 import { CredentialBatchItem, CredentialWithKey } from "./authenticationService.js"
 import { chunk } from "./util/array.js"
 
+function resolveCiphersuiteId(cs: CiphersuiteName | number): number {
+  const id = typeof cs === "number" ? cs : ciphersuites[cs]
+  if (!Number.isInteger(id) || id < 1 || id > 0xffff) throw new UsageError("Invalid ciphersuite ID")
+  return id
+}
+
 /** @public */
 export async function reinitGroup(params: {
   context: MlsContext
   state: ClientState
   groupId: Uint8Array
   version: ProtocolVersionName
-  cipherSuite: CiphersuiteName
+  cipherSuite: CiphersuiteName | number
   extensions?: GroupContextExtension[]
 }): Promise<CreateCommitResult> {
   const { context, state, groupId, version, cipherSuite, extensions } = params
@@ -37,7 +42,7 @@ export async function reinitGroup(params: {
     reinit: {
       groupId,
       version: protocolVersions[version],
-      cipherSuite: ciphersuites[cipherSuite],
+      cipherSuite: resolveCiphersuiteId(cipherSuite),
       extensions: extensions ?? [],
     },
   }
@@ -57,7 +62,7 @@ export async function reinitCreateNewGroup(params: {
   privateKeyPackage: PrivateKeyPackage
   memberKeyPackages: KeyPackage[]
   groupId: Uint8Array
-  cipherSuite: CiphersuiteName
+  cipherSuite: CiphersuiteName | number
   extensions?: GroupContextExtension[]
   provider?: CryptoProvider
   ratchetTreeExtension?: boolean
@@ -79,7 +84,7 @@ export async function reinitCreateNewGroup(params: {
     leafNodePatch,
   } = params
   const authService = context.authService
-  const cs = await getCiphersuiteImpl(cipherSuite, provider ?? defaultCryptoProvider)
+  const cs = await (provider ?? defaultCryptoProvider).getCiphersuiteImpl(resolveCiphersuiteId(cipherSuite))
   const newGroup = await createGroup({
     context: { ...context, cipherSuite: cs },
     groupId,
