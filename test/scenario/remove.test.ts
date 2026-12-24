@@ -1,4 +1,4 @@
-import { createGroup, joinGroup } from "../../src/clientState.js"
+import { createGroup, getGroupMembers, joinGroup } from "../../src/clientState.js"
 import { Credential } from "../../src/credential.js"
 import { defaultCredentialTypes } from "../../src/defaultCredentialType.js"
 import { CiphersuiteName, ciphersuites } from "../../src/crypto/ciphersuite.js"
@@ -17,9 +17,81 @@ import { UsageError } from "../../src/mlsError.js"
 import { defaultProposalTypes } from "../../src/defaultProposalType.js"
 import { wireformats } from "../../src/wireformat.js"
 import { unsafeTestingAuthenticationService } from "../../src/authenticationService.js"
+import { constantTimeEqual } from "../../src/util/constantTimeCompare.js"
+
 test.concurrent.each(Object.keys(ciphersuites))(`Remove %s`, async (cs) => {
   await remove(cs as CiphersuiteName)
 })
+
+test.concurrent.each(Object.keys(ciphersuites).flatMap((cs) => [0, 1].map((removed) => [cs, removed] as const)))(
+  "Remove to singleton %s (leaf %i)",
+  async (cs, removed) => {
+    await removeToSingleton(cs as CiphersuiteName, removed)
+  },
+)
+
+async function removeToSingleton(cipherSuite: CiphersuiteName, removed: number) {
+  const impl = await getCiphersuiteImpl(cipherSuite)
+  const context = { cipherSuite: impl, authService: unsafeTestingAuthenticationService }
+  const [alice, bob] = await Promise.all(
+    ["alice", "bob"].map((identity) =>
+      generateKeyPackage({
+        credential: { credentialType: defaultCredentialTypes.basic, identity: new TextEncoder().encode(identity) },
+        cipherSuite: impl,
+      }),
+    ),
+  )
+  const initial = await createGroup({
+    context,
+    groupId: new TextEncoder().encode("remove-to-singleton"),
+    keyPackage: alice!.publicPackage,
+    privateKeyPackage: alice!.privatePackage,
+  })
+  const added = await createCommitEnsureNoMutation({
+    context,
+    state: initial,
+    extraProposals: [{ proposalType: defaultProposalTypes.add, add: { keyPackage: bob!.publicPackage } }],
+  })
+  const bobGroup = await joinGroup({
+    context,
+    welcome: added.welcome!.welcome,
+    keyPackage: bob!.publicPackage,
+    privateKeys: bob!.privatePackage,
+    ratchetTree: added.newState.ratchetTree,
+  })
+  const state = removed === 0 ? bobGroup : added.newState
+  expect(getGroupMembers(state)).toHaveLength(2)
+
+  let commitSecret: Uint8Array | undefined
+  const result = await createCommitEnsureNoMutation({
+    context: {
+      ...context,
+      cipherSuite: {
+        ...impl,
+        kdf: {
+          ...impl.kdf,
+          async extract(salt, ikm) {
+            // Copy the key schedule's input before createCommit erases the commit secret.
+            if (constantTimeEqual(salt, state.keySchedule.initSecret)) commitSecret = ikm.slice()
+            return impl.kdf.extract(salt, ikm)
+          },
+        },
+      },
+    },
+    state,
+    wireAsPublicMessage: true,
+    extraProposals: [{ proposalType: defaultProposalTypes.remove, remove: { removed } }],
+  })
+
+  if (result.commit.wireformat !== wireformats.mls_public_message) throw new Error("Expected public message")
+  const content = result.commit.publicMessage.content
+  if (!("commit" in content)) throw new Error("Expected commit")
+  expect(getGroupMembers(result.newState)).toHaveLength(1)
+  expect(content.commit.path).toBeDefined()
+  expect(content.commit.path!.nodes).toHaveLength(0)
+  expect(commitSecret).toBeDefined()
+  expect(commitSecret).not.toStrictEqual(new Uint8Array(impl.kdf.size))
+}
 
 test("recognizes removal when an Add in the same commit reuses the removed member's leaf", async () => {
   const impl = await getCiphersuiteImpl("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519")
