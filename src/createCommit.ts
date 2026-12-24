@@ -34,7 +34,7 @@ import { initializeEpoch, EpochSecrets } from "./keySchedule.js"
 import { MlsFramedMessage, MlsPublicMessage, MlsWelcomeMessage } from "./message.js"
 import { protect } from "./messageProtection.js"
 import { protectPublicMessage } from "./messageProtectionPublic.js"
-import { getCommitSecret, pathToPathSecrets } from "./pathSecrets.js"
+import { pathToPathSecrets } from "./pathSecrets.js"
 import { mergePrivateKeyPaths, updateLeafKey, toPrivateKeyPath, PrivateKeyPath } from "./privateKeyPath.js"
 import { Proposal, ProposalExternalInit } from "./proposal.js"
 import { defaultProposalTypes } from "./defaultProposalType.js"
@@ -162,7 +162,7 @@ export async function createCommitInternal(
 
   const signKey = params.leafNodePatch?.signatureKeyPair?.signKey ?? state.signaturePrivateKey
 
-  const [tree, updatePath, pathSecrets, newPrivateKey, precomputedTreeHash] = needsUpdatePath
+  const [tree, updatePath, pathSecrets, newPrivateKey, precomputedTreeHash, commitSecret] = needsUpdatePath
     ? await createUpdatePath(
         mutableTree,
         toLeafIndex(state.privatePath.leafIndex),
@@ -173,7 +173,7 @@ export async function createCommitInternal(
         excludeNodes,
         options.leafNodePatch,
       )
-    : [mutableTree, undefined, [] as PathSecret[], undefined, undefined]
+    : [mutableTree, undefined, [] as PathSecret[], undefined, undefined, new Uint8Array(cipherSuite.kdf.size)]
 
   const privateKeys = mergePrivateKeyPaths(
     newPrivateKey !== undefined
@@ -181,13 +181,6 @@ export async function createCommitInternal(
       : state.privatePath,
     await toPrivateKeyPath(pathToPathSecrets(pathSecrets), state.privatePath.leafIndex, cipherSuite, tree),
   )
-
-  const lastPathSecret = pathSecrets.at(-1)
-
-  const commitSecret =
-    lastPathSecret === undefined
-      ? new Uint8Array(cipherSuite.kdf.size)
-      : await getCommitSecret(tree, toNodeIndex(lastPathSecret.nodeIndex), lastPathSecret.secret, cipherSuite.kdf)
 
   const { signature, framedContent } = await createContentCommitSignature(
     state.groupContext,
@@ -665,7 +658,7 @@ export async function joinGroupExternal(params: {
   const newLeafNodeIndex = addLeafNodeMutable(mutableTree, keyPackage.leafNode)
 
   const externalTreeHashCache: TreeHashCache = []
-  const [newTree, updatePath, pathSecrets, newPrivateKey, precomputedTreeHash] = await createUpdatePath(
+  const [newTree, updatePath, pathSecrets, newPrivateKey, precomputedTreeHash, commitSecret] = await createUpdatePath(
     mutableTree,
     nodeToLeafIndex(newLeafNodeIndex),
     groupInfo.groupContext,
@@ -679,13 +672,6 @@ export async function joinGroupExternal(params: {
     await toPrivateKeyPath(pathToPathSecrets(pathSecrets), nodeToLeafIndex(newLeafNodeIndex), cs, newTree),
     await cs.hpke.exportPrivateKey(newPrivateKey),
   )
-
-  const lastPathSecret = pathSecrets.at(-1)
-
-  const commitSecret =
-    lastPathSecret === undefined
-      ? new Uint8Array(cs.kdf.size)
-      : await getCommitSecret(newTree, toNodeIndex(lastPathSecret.nodeIndex), lastPathSecret.secret, cs.kdf)
 
   const externalInitProposal: ProposalExternalInit = {
     proposalType: defaultProposalTypes.external_init,

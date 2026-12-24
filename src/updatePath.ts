@@ -72,7 +72,7 @@ export async function createUpdatePath(
   mutableTreeHashCache: TreeHashCache,
   excludeNodes: NodeIndex[],
   patch?: LeafNodePatch,
-): Promise<[RatchetTree, UpdatePath, PathSecret[], PrivateKey, Uint8Array]> {
+): Promise<[RatchetTree, UpdatePath, PathSecret[], PrivateKey, Uint8Array, Uint8Array]> {
   const originalLeafNode = mutableTree[leafToNodeIndex(senderLeafIndex)]
   if (originalLeafNode === undefined || originalLeafNode.nodeType === nodeTypes.parent)
     throw new InternalError("Expected non-blank leaf node")
@@ -128,6 +128,8 @@ export async function createUpdatePath(
     epoch: groupContext.epoch + 1n,
   }
 
+  const commitSecret = await deriveSecret(ps[0]!.secret, "path", cs.kdf)
+
   // we have to remove the leaf secret since we don't send it to anyone
   ps.pop()
   const pathSecrets = ps.reverse()
@@ -137,7 +139,7 @@ export async function createUpdatePath(
 
   const updatePath: UpdatePath = { leafNode: updatedLeafNode, nodes: updatePathNodes }
 
-  return [mutableTree, updatePath, pathSecrets, leafKeypair.privateKey, updatedTreeHash] as const
+  return [mutableTree, updatePath, pathSecrets, leafKeypair.privateKey, updatedTreeHash, commitSecret] as const
 }
 
 const HPKE_ENCRYPT_BATCH_SIZE = 512
