@@ -33,7 +33,7 @@ import { LeafChange } from "./leafChange.js"
 import { ClientConfig } from "./clientConfig.js"
 import { Signature } from "./crypto/signature.js"
 import { GroupContext } from "./groupContext.js"
-import { extensionsSupportedByCapabilities, GroupContextExtension } from "./extension.js"
+import { groupContextExtensionsSupportedByCapabilities, GroupContextExtension } from "./extension.js"
 
 export type AuthIndices = {
   authInput: CredentialBatchItem[][]
@@ -186,7 +186,7 @@ function addCredentialsAndKeysCheckSupport(
   if (hpkeKeys.has(stringKey)) throw new ValidationError("Duplicate HPKE public key")
   hpkeKeys.add(stringKey)
 
-  if (!extensionsSupportedByCapabilities(effectiveExtensions, ln.capabilities)) {
+  if (!groupContextExtensionsSupportedByCapabilities(effectiveExtensions, ln.capabilities)) {
     throw new ValidationError("LeafNode does not support GroupContext extensions")
   }
 }
@@ -243,7 +243,7 @@ export function validateProposalsAgainstFullTree(
 
           if (newGroupContextExtensions !== undefined) {
             if (
-              !extensionsSupportedByCapabilities(
+              !groupContextExtensionsSupportedByCapabilities(
                 newGroupContextExtensions.groupContextExtensions,
                 node.leaf.capabilities,
               )

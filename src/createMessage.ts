@@ -13,6 +13,7 @@ import type { MlsContext } from "./mlsContext.js"
 import { defaultClientConfig } from "./clientConfig.js"
 import { InternalError } from "./mlsError.js"
 import { LeafNodePatch } from "./leafNodePatch.js"
+import { capabilitiesWithLeafNodeGrease } from "./grease.js"
 
 /** @public */
 export interface CreateMessageResult {
@@ -134,13 +135,17 @@ export async function createUpdateProposal(params: {
   const hpkePublicKey = await cs.hpke.exportPublicKey(leafKeypair.publicKey)
   const hpkePrivateKey = await cs.hpke.exportPrivateKey(leafKeypair.privateKey)
 
+  const extensions = params.leafNodePatch?.extensions ?? ownLeaf.extensions
   const tbs: LeafNodeTBSUpdate = {
     leafNodeSource: leafNodeSources.update,
     hpkePublicKey,
     signaturePublicKey: params.leafNodePatch?.signatureKeyPair?.publicKey ?? ownLeaf.signaturePublicKey,
     credential: params.leafNodePatch?.credential ?? ownLeaf.credential,
-    capabilities: params.leafNodePatch?.capabilities ?? ownLeaf.capabilities,
-    extensions: params.leafNodePatch?.extensions ?? ownLeaf.extensions,
+    capabilities: capabilitiesWithLeafNodeGrease(
+      params.leafNodePatch?.capabilities ?? ownLeaf.capabilities,
+      extensions,
+    ),
+    extensions,
     groupId: state.groupContext.groupId,
     leafIndex: state.privatePath.leafIndex,
   }

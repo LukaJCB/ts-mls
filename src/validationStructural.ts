@@ -10,13 +10,13 @@ import {
 import { RequiredCapabilities } from "./requiredCapabilities.js"
 import { CryptoVerificationError, MlsError, ValidationError } from "./mlsError.js"
 import { Capabilities } from "./capabilities.js"
-import { extensionsSupportedByCapabilities } from "./extension.js"
+import { leafNodeExtensionsListedInCapabilities } from "./extension.js"
 import { Signature } from "./crypto/signature.js"
 import { LifetimeConfig } from "./lifetimeConfig.js"
 import { validateLifetime } from "./lifetime.js"
 import { KeyPackage, verifyKeyPackage } from "./keyPackage.js"
 import { constantTimeEqual } from "./util/constantTimeCompare.js"
-import { greaseValues } from "./grease.js"
+import { greaseValues } from "./greaseValues.js"
 
 /**
  * Verifies a LeafNode according to section 7.3.
@@ -52,7 +52,7 @@ async function validateLeafNodeCommon(leafNode: LeafNode, requiredCapabilities: 
       return new ValidationError("Commit contains proposals of member without required capabilities")
   }
 
-  const extensionsSupported = extensionsSupportedByCapabilities(leafNode.extensions, leafNode.capabilities)
+  const extensionsSupported = leafNodeExtensionsListedInCapabilities(leafNode.extensions, leafNode.capabilities)
 
   if (!extensionsSupported) return new ValidationError("LeafNode contains extension not listed in capabilities")
 }
@@ -123,7 +123,7 @@ export async function validateKeyPackage(
 export function capabiltiesAreSupported(caps: RequiredCapabilities, cs: Capabilities): boolean {
   return (
     caps.credentialTypes.every((c) => cs.credentials.includes(c)) &&
-    caps.extensionTypes.every((e) => cs.extensions.includes(e)) &&
+    caps.extensionTypes.every((e) => cs.extensions.includes(e) && !greaseValues.some((value) => value === e)) &&
     caps.proposalTypes.every((p) => cs.proposals.includes(p))
   )
 }

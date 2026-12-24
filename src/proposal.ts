@@ -1,5 +1,5 @@
 import { uint16Decoder, uint32Decoder, uint16Encoder, uint32Encoder } from "./codec/number.js"
-import { Decoder, flatMapDecoder, mapDecoder, mapDecoders, orDecoder } from "./codec/tlsDecoder.js"
+import { Decoder, failDecoder, flatMapDecoder, mapDecoder, mapDecoders, orDecoder } from "./codec/tlsDecoder.js"
 import { contramapBufferEncoder, contramapBufferEncoders, Encoder } from "./codec/tlsEncoder.js"
 import { varLenDataDecoder, varLenTypeDecoder, varLenDataEncoder, varLenTypeEncoder } from "./codec/variableLength.js"
 import { extensionEncoder, GroupContextExtension, groupContextExtensionDecoder } from "./extension.js"
@@ -275,5 +275,5 @@ export const proposalDecoder: Decoder<Proposal> = orDecoder(
         return proposalGroupContextExtensionsDecoder
     }
   }),
-  flatMapDecoder(uint16Decoder, (n) => proposalCustomDecoder(n)),
+  flatMapDecoder(uint16Decoder, (n) => (isDefaultProposalTypeValue(n) ? failDecoder() : proposalCustomDecoder(n))),
 )

@@ -45,6 +45,8 @@ async function keyPackageExtensionSeparationTest(cipherSuite: CiphersuiteName) {
   expect(leafNodeExt.extensionData).toEqual(new TextEncoder().encode("leafNode-specific-data"))
 
   expect(publicPackage.leafNode.extensions).not.toContainEqual(keyPackageExtension)
+  expect(publicPackage.leafNode.capabilities.extensions).toContain(leafNodeExtension.extensionType)
+  expect(publicPackage.leafNode.capabilities.extensions).not.toContain(keyPackageExtension.extensionType)
 
   const backwardCompatResult = await generateKeyPackage({
     credential,

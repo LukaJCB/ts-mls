@@ -5,6 +5,9 @@ import { protocolVersions } from "../../src/protocolVersion.js"
 import { defaultCredentialTypes } from "../../src/defaultCredentialType.js"
 import { createRoundtripTest } from "./roundtrip.js"
 import { leafNodeSources } from "../../src/leafNodeSource.js"
+import { greaseValues } from "../../src/greaseValues.js"
+import { makeCustomExtension } from "../../src/extension.js"
+import { encode } from "../../src/codec/tlsEncoder.js"
 
 const dummyProposalAdd: Proposal = {
   proposalType: defaultProposalTypes.add,
@@ -42,6 +45,27 @@ const dummyProposalRemove: Proposal = {
 
 describe("Proposal roundtrip", () => {
   const roundtrip = createRoundtripTest(proposalEncoder, proposalDecoder)
+
+  test.each(greaseValues)(
+    "rejects a GroupContextExtensions proposal containing GREASE extension %i",
+    (extensionType) => {
+      const bytes = encode(proposalEncoder, {
+        proposalType: defaultProposalTypes.group_context_extensions,
+        groupContextExtensions: {
+          extensions: [makeCustomExtension({ extensionType, extensionData: new Uint8Array() })],
+        },
+      })
+      expect(proposalDecoder(bytes, 0)).toBeUndefined()
+    },
+  )
+
+  test.each([0xf000, 0xfafa])("roundtrips custom proposal %i", (proposalType) => {
+    roundtrip({ proposalType, proposalData: new Uint8Array([1, 2, 3]) })
+  })
+
+  test("does not reinterpret a truncated Remove as a custom proposal", () => {
+    expect(proposalDecoder(new Uint8Array([0, defaultProposalTypes.remove, 0]), 0)).toBeUndefined()
+  })
 
   test("roundtrips add", () => {
     roundtrip(dummyProposalAdd)

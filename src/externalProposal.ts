@@ -1,5 +1,5 @@
 import { CiphersuiteImpl } from "./crypto/ciphersuite.js"
-import { extensionsSupportedByCapabilities, isDefaultExtension } from "./extension.js"
+import { groupContextExtensionsSupportedByCapabilities, isDefaultExtension } from "./extension.js"
 import { GroupInfo } from "./groupInfo.js"
 import { KeyPackage, PrivateKeyPackage } from "./keyPackage.js"
 import { MlsMessage } from "./message.js"
@@ -20,7 +20,7 @@ export async function proposeAddExternal(
   cs: CiphersuiteImpl,
   authenticatedData: Uint8Array = new Uint8Array(),
 ): Promise<MlsMessage> {
-  const allExtensionsSupported = extensionsSupportedByCapabilities(
+  const allExtensionsSupported = groupContextExtensionsSupportedByCapabilities(
     groupInfo.groupContext.extensions,
     keyPackage.leafNode.capabilities,
   )

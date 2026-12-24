@@ -4,12 +4,31 @@ import {
   extensionEncoder,
   leafNodeExtensionDecoder,
   groupContextExtensionDecoder,
+  groupInfoExtensionDecoder,
+  customExtensionDecoder,
+  makeCustomExtension,
 } from "../../src/extension.js"
 import { defaultExtensionTypes } from "../../src/defaultExtensionType.js"
 import { createRoundtripTest } from "./roundtrip.js"
 import { defaultCredentialTypes } from "../../src/defaultCredentialType.js"
+import { greaseValues } from "../../src/greaseValues.js"
+import { encode } from "../../src/codec/tlsEncoder.js"
 
 describe("Extension roundtrip", () => {
+  test.each(greaseValues)("rejects GREASE extension %i only in GroupContext", (extensionType) => {
+    const extension = makeCustomExtension({ extensionType, extensionData: new Uint8Array([1, 2, 3]) })
+    const bytes = encode(extensionEncoder, extension)
+    expect(groupContextExtensionDecoder(bytes, 0)).toBeUndefined()
+    expect(leafNodeExtensionDecoder(bytes, 0)?.[0]).toStrictEqual(extension)
+    expect(groupInfoExtensionDecoder(bytes, 0)?.[0]).toStrictEqual(extension)
+    expect(customExtensionDecoder(bytes, 0)?.[0]).toStrictEqual(extension)
+  })
+
+  test.each([0xf000, 0xfafa])("preserves unknown GroupContext extension %i", (extensionType) => {
+    const extension = makeCustomExtension({ extensionType, extensionData: new Uint8Array([1, 2, 3]) })
+    createRoundtripTest(extensionEncoder, groupContextExtensionDecoder)(extension)
+  })
+
   test("roundtrips minimal", () => {
     const roundtrip = createRoundtripTest(extensionEncoder, leafNodeExtensionDecoder)
     const e: LeafNodeExtension = {
