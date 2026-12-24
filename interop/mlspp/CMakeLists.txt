@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_NO_PACKAGE_REGISTRY ON)
 set(DISABLE_PQ ON CACHE BOOL "Build the shared classical ciphersuites")
+set(DISABLE_GREASE ON CACHE BOOL "Disable MLS++ GREASE generation")
 add_subdirectory("${MLSPP_SOURCE_DIR}" mlspp)
 
 set(CMAKE_FIND_PACKAGE_PREFER_CONFIG ON)

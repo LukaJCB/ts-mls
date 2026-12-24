@@ -137,11 +137,12 @@ export async function generateKeyPackageWithKey(
   params: GenerateKeyPackageWithKeyParams,
 ): Promise<{ publicPackage: KeyPackage; privatePackage: PrivateKeyPackage }> {
   const { credential, signatureKeyPair, cipherSuite, leafNodeExtensions = [] } = params
-  const capabilities = params.capabilities
-    ? capabilitiesWithLeafNodeGrease(params.capabilities, leafNodeExtensions)
-    : defaultCapabilities(leafNodeExtensions)
-  const lifetime = params.lifetime ?? defaultLifetime()
   const extensions = params.extensions ?? greaseExtensions(defaultGreaseConfig)
+  const allExtensions = [...leafNodeExtensions, ...extensions]
+  const capabilities = params.capabilities
+    ? capabilitiesWithLeafNodeGrease(params.capabilities, allExtensions)
+    : defaultCapabilities(allExtensions)
+  const lifetime = params.lifetime ?? defaultLifetime()
   const cs = cipherSuite
   const initKeys = await cs.hpke.generateKeyPair()
   const hpkeKeys = await cs.hpke.generateKeyPair()
