@@ -116,6 +116,9 @@ export async function validateKeyPackage(
   const signatureValid = await verifyKeyPackage(kp, s)
   if (!signatureValid) return new CryptoVerificationError("Invalid keypackage signature")
 
+  if (!leafNodeExtensionsListedInCapabilities(kp.extensions, kp.leafNode.capabilities))
+    return new ValidationError("KeyPackage contains extension not listed in capabilities")
+
   if (constantTimeEqual(kp.initKey, kp.leafNode.hpkePublicKey))
     return new ValidationError("Cannot have identicial init and encryption keys")
 }

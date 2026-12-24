@@ -9,7 +9,12 @@ import { greaseValues } from "../src/greaseValues.js"
 import { capabiltiesAreSupported, validateLeafNodeKeyPackage } from "../src/validationStructural.js"
 import { getCiphersuiteImpl } from "../src/crypto/getCiphersuiteImpl.js"
 import { defaultCredentialTypes } from "../src/defaultCredentialType.js"
-import { generateKeyPackage } from "../src/keyPackage.js"
+import {
+  generateKeyPackage,
+  generateKeyPackageWithKey,
+  keyPackageTBSEncoder,
+  verifyKeyPackage,
+} from "../src/keyPackage.js"
 import { defaultLifetimeConfig } from "../src/lifetimeConfig.js"
 import { greaseCapabilities, greaseExtensions } from "../src/grease.js"
 import { verifyLeafNodeSignature } from "../src/leafNode.js"
@@ -19,17 +24,89 @@ import { createUpdateProposal } from "../src/createMessage.js"
 import { createCommit } from "../src/createCommit.js"
 import { unsafeTestingAuthenticationService } from "../src/authenticationService.js"
 import { wireformats } from "../src/wireformat.js"
+import { processKeyPackage } from "../src/processMessages.js"
+import { signWithLabel } from "../src/crypto/signature.js"
+import { encode } from "../src/codec/tlsEncoder.js"
+import { defaultProposalTypes } from "../src/defaultProposalType.js"
 
-afterEach(() => vi.restoreAllMocks())
+test.each([false, true])("outer KeyPackage GREASE is advertised (explicit capabilities: %s)", async (explicit) => {
+  const extensions = greaseExtensions({ probabilityPerGreaseValue: 1 })
+  const impl = await getCiphersuiteImpl("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519")
+  const capabilities = explicit ? { ...defaultCapabilities(), extensions: [] } : undefined
+  const { publicPackage } = await generateKeyPackageWithKey({
+    cipherSuite: impl,
+    signatureKeyPair: await impl.signature.keygen(),
+    credential: { credentialType: defaultCredentialTypes.basic, identity: new TextEncoder().encode("alice") },
+    capabilities,
+    extensions,
+  })
+  expect(publicPackage.extensions).toStrictEqual(extensions)
+  expect(publicPackage.leafNode.extensions).toStrictEqual([])
+  expect(publicPackage.leafNode.capabilities.extensions).toStrictEqual([...greaseValues])
+  if (capabilities !== undefined) expect(capabilities.extensions).toStrictEqual([])
+})
 
-test("default capabilities reflect non-default LeafNode extensions without relying on random GREASE", () => {
-  vi.spyOn(Math, "random").mockReturnValue(0.99)
+test.each([greaseValues[0], 0xfafa])("rejects unadvertised outer KeyPackage extension %i", async (extensionType) => {
+  const impl = await getCiphersuiteImpl("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519")
+  const context = { cipherSuite: impl, authService: unsafeTestingAuthenticationService }
+  const [alice, bob] = await Promise.all(
+    ["alice", "bob"].map((identity) =>
+      generateKeyPackage({
+        cipherSuite: impl,
+        credential: { credentialType: defaultCredentialTypes.basic, identity: new TextEncoder().encode(identity) },
+        capabilities: { ...defaultCapabilities(), extensions: [] },
+      }),
+    ),
+  )
+  const state = await createGroup({
+    context,
+    groupId: new TextEncoder().encode("outer-keypackage-extension"),
+    keyPackage: alice!.publicPackage,
+    privateKeyPackage: alice!.privatePackage,
+  })
+  const tbs = {
+    ...bob!.publicPackage,
+    extensions: [makeCustomExtension({ extensionType, extensionData: new Uint8Array() })],
+  }
+  const keyPackage = {
+    ...tbs,
+    signature: await signWithLabel(
+      bob!.privatePackage.signaturePrivateKey,
+      "KeyPackageTBS",
+      encode(keyPackageTBSEncoder, tbs),
+      impl.signature,
+    ),
+  }
+  expect(await verifyKeyPackage(keyPackage, impl.signature)).toBe(true)
+  expect(keyPackage.leafNode.capabilities.extensions).toStrictEqual([])
+  const error = "KeyPackage contains extension not listed in capabilities"
+  await expect(processKeyPackage({ context, state, keyPackage })).rejects.toThrow(error)
+  await expect(
+    createCommit({
+      context,
+      state,
+      extraProposals: [{ proposalType: defaultProposalTypes.add, add: { keyPackage } }],
+    }),
+  ).rejects.toThrow(error)
+
+  const advertised = await generateKeyPackage({
+    cipherSuite: impl,
+    credential: bob!.publicPackage.leafNode.credential,
+    capabilities: { ...bob!.publicPackage.leafNode.capabilities, extensions: [extensionType] },
+    extensions: tbs.extensions,
+  })
+  const add = await processKeyPackage({ context, state, keyPackage: advertised.publicPackage })
+  const accepted = await createCommit({ context, state, extraProposals: [add] })
+  expect(accepted.newState.ratchetTree).toHaveLength(3)
+})
+
+test("default capabilities advertise non-default LeafNode extensions", () => {
   const leafNodeExtensions: LeafNodeExtension[] = [
     { extensionType: defaultExtensionTypes.application_id, extensionData: new Uint8Array() },
-    makeCustomExtension({ extensionType: greaseValues[0], extensionData: new Uint8Array() }),
+    ...greaseExtensions({ probabilityPerGreaseValue: 1 }),
     makeCustomExtension({ extensionType: 0xfafa, extensionData: new Uint8Array() }),
   ]
-  expect(defaultCapabilities(leafNodeExtensions).extensions).toStrictEqual([greaseValues[0], 0xfafa])
+  expect(defaultCapabilities(leafNodeExtensions).extensions).toStrictEqual([...greaseValues, 0xfafa])
 })
 
 test.each([0, 1])("GREASE generation uses only reserved IDs (probability: %s)", (probabilityPerGreaseValue) => {
