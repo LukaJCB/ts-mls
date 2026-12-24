@@ -1,9 +1,9 @@
-import { CipherSuite } from "@hpke/core"
+import { CipherSuite, KemId } from "@hpke/core"
 import { Aead } from "../../crypto/aead.js"
-import { HpkeAlgorithm, Hpke, PrivateKey, PublicKey } from "../../crypto/hpke.js"
+import { Hpke, PrivateKey, PublicKey } from "../../crypto/hpke.js"
 import { concatUint8Arrays, bytesToArrayBuffer } from "../../util/byteArray.js"
 
-export async function makeGenericHpke(hpkealg: HpkeAlgorithm, aead: Aead, cs: CipherSuite): Promise<Hpke> {
+export async function makeGenericHpke(aead: Aead, cs: CipherSuite): Promise<Hpke> {
   return {
     async open(privateKey, kemOutput, ciphertext, info, aad) {
       const result = await cs.open(
@@ -41,7 +41,7 @@ export async function makeGenericHpke(hpkealg: HpkeAlgorithm, aead: Aead, cs: Ci
     },
     async importPrivateKey(k) {
       // See https://github.com/mlswg/mls-implementations/issues/176#issuecomment-1817043142
-      const key = hpkealg.kem === "DHKEM-P521-HKDF-SHA512" ? prepadPrivateKeyP521(k) : k
+      const key = cs.kem.id === KemId.DhkemP521HkdfSha512 ? prepadPrivateKeyP521(k) : k
       return (await cs.kem.deserializePrivateKey(bytesToArrayBuffer(key))) as PrivateKey
     },
     async importPublicKey(k) {

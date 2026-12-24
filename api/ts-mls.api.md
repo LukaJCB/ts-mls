@@ -1289,6 +1289,24 @@ interface ParentNode_2 {
 }
 export { ParentNode_2 as ParentNode }
 
+// @public
+export const pqCiphersuites: {
+    readonly MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519: 16;
+    readonly MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519: 17;
+    readonly MLS_128_MLKEM768P256_AES128GCM_SHA256_P256: 18;
+    readonly MLS_128_MLKEM768P256_AES256GCM_SHA384_P256: 19;
+    readonly MLS_192_MLKEM1024P384_AES256GCM_SHA384_P384: 20;
+    readonly MLS_128_MLKEM768_AES256GCM_SHA384_Ed25519: 21;
+    readonly MLS_128_MLKEM768_AES256GCM_SHA384_P256: 22;
+    readonly MLS_192_MLKEM1024_AES256GCM_SHA384_P384: 23;
+    readonly MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44: 32;
+    readonly MLS_192_MLKEM768_AES256GCM_SHA384_MLDSA65: 33;
+    readonly MLS_256_MLKEM1024_AES256GCM_SHA384_MLDSA87: 34;
+};
+
+// @public
+export const pqCryptoProvider: CryptoProvider;
+
 // @public (undocumented)
 export type PrivateKey = CryptoKey & {
     type: "private";

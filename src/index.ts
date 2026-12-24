@@ -296,6 +296,7 @@ export { getCiphersuiteImpl } from "./crypto/getCiphersuiteImpl.js"
 export { nobleCryptoProvider } from "./crypto/implementation/noble/provider.js"
 
 export { defaultCryptoProvider } from "./crypto/implementation/default/provider.js"
+export { pqCiphersuites, pqCryptoProvider } from "./crypto/implementation/default/pqProvider.js"
 
 export { type CryptoProvider } from "./crypto/provider.js"
 
