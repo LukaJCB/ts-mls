@@ -34,8 +34,8 @@ importers:
         specifier: 2.5.0
         version: 2.5.0
       '@noble/curves':
-        specifier: 2.5.1
-        version: 2.5.1
+        specifier: 2.5.2
+        version: 2.5.2
       '@noble/hashes':
         specifier: 2.5.1
         version: 2.5.1
@@ -614,8 +614,8 @@ packages:
     resolution: {integrity: sha512-5PmvPl+TYtKIANX9oGbLxmwjRI2LDwO4jtu5KdHZxm+jVKpRcs8BGlBj3kZjIPkYnVMyEzEzdSXHtsuhcMuidQ==}
     engines: {node: '>= 20.19.0'}
 
-  '@noble/curves@2.5.1':
-    resolution: {integrity: sha512-1FShlPp+nntgIrpGmAShGLiF/hOJGFV7oP99Wckc1VQEXnt9NURZQqXwdAe9f/1lC3tbYs30ca3tiGI/Kg0wdQ==}
+  '@noble/curves@2.5.2':
+    resolution: {integrity: sha512-3bU/EFdhd0MOqZOtnbY3LleUMT4ZFoGJxSWo8vZkmDnsxcQ3iUPHJ0F9PV6nQHo3RAaAG9VGy/OJYQUCk93meQ==}
     engines: {node: '>= 20.19.0'}
 
   '@noble/hashes@2.5.0':
@@ -2232,8 +2232,8 @@ packages:
     resolution: {integrity: sha512-k74Kq8GIMPEh/ygepGxIYNv/AMT1lf98ckFRB9HnSAkGdEjyXih2Y+kb/jGLU8myZtadZa2ldDunKROH4rEn6Q==}
     engines: {node: 20 || >=22}
 
-  minimatch@11.0.20:
-    resolution: {integrity: sha512-X7fy4MvfXcAfczUoo+PJm3HGgJQW6AeDXTjrfTSj3CQe7kWrSP34FataWix0jI5+nyhWFoLtnP9nuyKWjpOqhw==}
+  minimatch@11.0.21:
+    resolution: {integrity: sha512-MhIDAXkYLC3dd86HJ0tXjjwa1f0KqNG9God8K4clEF1RoSPN2ewMH9qbglXX2r/ik/S1ihBgFUWYVre2jwTpVg==}
     engines: {node: 20 || >=22}
 
   minimatch@3.1.5:
@@ -3360,7 +3360,7 @@ snapshots:
     dependencies:
       '@noble/hashes': 2.5.0
 
-  '@noble/curves@2.5.1':
+  '@noble/curves@2.5.2':
     dependencies:
       '@noble/hashes': 2.5.1
 
@@ -3801,7 +3801,7 @@ snapshots:
       '@typescript-eslint/types': 8.77.0
       '@typescript-eslint/visitor-keys': 8.77.0
       debug: 4.4.3
-      minimatch: 11.0.20
+      minimatch: 11.0.21
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.9.3)
@@ -3816,7 +3816,7 @@ snapshots:
       '@typescript-eslint/types': 8.77.0
       '@typescript-eslint/visitor-keys': 8.77.0
       debug: 4.4.3
-      minimatch: 11.0.20
+      minimatch: 11.0.21
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@6.0.3)
@@ -5134,7 +5134,7 @@ snapshots:
       '@isaacs/nonrecursive-glob-match': 1.1.9
       brace-expansion: 5.1.6
 
-  minimatch@11.0.20:
+  minimatch@11.0.21:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.9
       brace-expansion: 5.1.6
