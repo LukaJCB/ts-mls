@@ -1,13 +1,8 @@
 import { Capabilities } from "./capabilities.js"
 
 import { CiphersuiteId } from "./crypto/ciphersuite.js"
-import { CustomExtension } from "./extension.js"
-
-/** @public */
-export const greaseValues = [
-  0x0a0a, 0x1a1a, 0x2a2a, 0x3a3a, 0x4a4a, 0x5a5a, 0x6a6a, 0x7a7a, 0x8a8a, 0x9a9a, 0xaaaa, 0xbaba, 0xcaca, 0xdada,
-  0xeaea,
-] as const
+import { CustomExtension, LeafNodeExtension } from "./extension.js"
+import { greaseValues } from "./greaseValues.js"
 
 /** @public */
 export interface GreaseConfig {
@@ -35,12 +30,23 @@ export function greaseExtensions(greaseConfig: GreaseConfig): CustomExtension[] 
   return grease(greaseConfig).map((n) => ({ extensionType: n, extensionData: new Uint8Array() }) as CustomExtension)
 }
 
+/** Reflect existing GREASE leaf extensions in capabilities without selecting new GREASE values. */
+export function capabilitiesWithLeafNodeGrease(
+  capabilities: Capabilities,
+  extensions: LeafNodeExtension[],
+): Capabilities {
+  const types = extensions
+    .filter((extension) => greaseValues.some((value) => value === extension.extensionType))
+    .map((extension) => extension.extensionType)
+  return { ...capabilities, extensions: [...new Set([...capabilities.extensions, ...types])] }
+}
+
 /** @public */
 export function greaseCapabilities(config: GreaseConfig, capabilities: Capabilities): Capabilities {
   return {
     ciphersuites: [...capabilities.ciphersuites, ...greaseCiphersuites(config)],
     credentials: [...capabilities.credentials, ...greaseCredentials(config)],
-    extensions: [...capabilities.extensions, ...grease(config)],
+    extensions: [...new Set([...capabilities.extensions, ...grease(config)])],
     proposals: [...capabilities.proposals, ...grease(config)],
     versions: capabilities.versions,
   }

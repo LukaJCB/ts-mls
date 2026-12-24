@@ -65,7 +65,7 @@ import { base64ToBytes, bytesToBase64, zeroOutUint8Array } from "./util/byteArra
 import { Welcome, encryptGroupInfo, EncryptedGroupSecrets, encryptGroupSecrets } from "./welcome.js"
 import { CryptoVerificationError, InternalError, UsageError, ValidationError } from "./mlsError.js"
 import { ClientConfig, defaultClientConfig } from "./clientConfig.js"
-import { extensionsSupportedByCapabilities, findExtension, GroupInfoExtension } from "./extension.js"
+import { groupContextExtensionsSupportedByCapabilities, findExtension, GroupInfoExtension } from "./extension.js"
 import { encode } from "./codec/tlsEncoder.js"
 import { wireformats } from "./wireformat.js"
 import { MlsContext } from "./mlsContext.js"
@@ -612,7 +612,7 @@ export async function joinGroupExternal(params: {
 
   if (externalPub === undefined) throw new UsageError("Could not find external_pub extension")
 
-  const allExtensionsSupported = extensionsSupportedByCapabilities(
+  const allExtensionsSupported = groupContextExtensionsSupportedByCapabilities(
     groupInfo.groupContext.extensions,
     keyPackage.leafNode.capabilities,
   )

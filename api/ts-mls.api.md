@@ -385,7 +385,7 @@ export interface DecodeClientStateV1Params {
 export type Decoder<T> = (b: Uint8Array, offset: number) => [T, number] | undefined;
 
 // @public (undocumented)
-export function defaultCapabilities(): Capabilities;
+export function defaultCapabilities(leafNodeExtensions?: LeafNodeExtension[]): Capabilities;
 
 // @public (undocumented)
 export type DefaultCredential = CredentialBasic | CredentialX509;

@@ -1,5 +1,13 @@
 import { uint16Decoder, uint16Encoder } from "./codec/number.js"
-import { decode, Decoder, flatMapDecoder, mapDecoder, mapDecoderOption, mapDecoders } from "./codec/tlsDecoder.js"
+import {
+  decode,
+  Decoder,
+  failDecoder,
+  flatMapDecoder,
+  mapDecoder,
+  mapDecoderOption,
+  mapDecoders,
+} from "./codec/tlsDecoder.js"
 import { contramapBufferEncoders, encode, Encoder } from "./codec/tlsEncoder.js"
 import { varLenDataDecoder, varLenDataEncoder, varLenTypeDecoder, varLenTypeEncoder } from "./codec/variableLength.js"
 import { defaultExtensionTypes, isDefaultExtensionTypeValue } from "./defaultExtensionType.js"
@@ -12,6 +20,7 @@ import {
   requiredCapabilitiesEqual,
 } from "./requiredCapabilities.js"
 import { constantTimeEqual } from "./util/constantTimeCompare.js"
+import { greaseValues } from "./greaseValues.js"
 
 declare const __custom_extension_brand: unique symbol
 
@@ -146,6 +155,7 @@ export const groupInfoExtensionDecoder: Decoder<GroupInfoExtension> = flatMapDec
 export const groupContextExtensionDecoder: Decoder<GroupContextExtension> = flatMapDecoder(
   uint16Decoder,
   (extensionType): Decoder<GroupContextExtension> => {
+    if (greaseValues.some((value) => value === extensionType)) return failDecoder()
     if (extensionType === defaultExtensionTypes.external_senders) {
       return mapDecoderOption(varLenDataDecoder, (extensionData) => {
         const res = decode(varLenTypeDecoder(externalSenderDecoder), extensionData)
@@ -184,8 +194,19 @@ export function extensionsEqual(a: GroupContextExtension[], b: GroupContextExten
   return a.every((val, i) => extensionEqual(val, b[i]!))
 }
 
-export function extensionsSupportedByCapabilities(
-  requiredExtensions: Extension[],
+/** Checks support for GroupContext extensions already validated by the decoder. */
+export function groupContextExtensionsSupportedByCapabilities(
+  requiredExtensions: GroupContextExtension[],
+  capabilities: { extensions: number[] },
+): boolean {
+  return requiredExtensions.every(
+    (ex) => isDefaultExtensionTypeValue(ex.extensionType) || capabilities.extensions.includes(ex.extensionType),
+  )
+}
+
+/** LeafNode consistency uses the advertised list, including GREASE. */
+export function leafNodeExtensionsListedInCapabilities(
+  requiredExtensions: LeafNodeExtension[],
   capabilities: { extensions: number[] },
 ): boolean {
   return requiredExtensions

@@ -24,7 +24,7 @@ import { defaultLifetime, Lifetime } from "./lifetime.js"
 import { Credential } from "./credential.js"
 import { defaultCapabilities } from "./defaultCapabilities.js"
 import { uint16Decoder, uint16Encoder } from "./codec/number.js"
-import { defaultGreaseConfig, greaseExtensions } from "./grease.js"
+import { capabilitiesWithLeafNodeGrease, defaultGreaseConfig, greaseExtensions } from "./grease.js"
 import { SignatureKeyPair } from "./signatureKeyPair.js"
 
 /** @public */
@@ -136,8 +136,10 @@ export interface GenerateKeyPackageWithKeyParams {
 export async function generateKeyPackageWithKey(
   params: GenerateKeyPackageWithKeyParams,
 ): Promise<{ publicPackage: KeyPackage; privatePackage: PrivateKeyPackage }> {
-  const { credential, signatureKeyPair, cipherSuite, leafNodeExtensions } = params
-  const capabilities = params.capabilities ?? defaultCapabilities()
+  const { credential, signatureKeyPair, cipherSuite, leafNodeExtensions = [] } = params
+  const capabilities = params.capabilities
+    ? capabilitiesWithLeafNodeGrease(params.capabilities, leafNodeExtensions)
+    : defaultCapabilities(leafNodeExtensions)
   const lifetime = params.lifetime ?? defaultLifetime()
   const extensions = params.extensions ?? greaseExtensions(defaultGreaseConfig)
   const cs = cipherSuite
@@ -154,7 +156,7 @@ export async function generateKeyPackageWithKey(
     leafNodeSource: leafNodeSources.key_package,
     hpkePublicKey: await cs.hpke.exportPublicKey(hpkeKeys.publicKey),
     signaturePublicKey: signatureKeyPair.publicKey,
-    extensions: leafNodeExtensions ?? [],
+    extensions: leafNodeExtensions,
     credential,
     capabilities,
     lifetime,

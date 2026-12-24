@@ -267,7 +267,7 @@ describe("Proposal Validation", () => {
     })
     const george = await generateKeyPackage({
       credential: georgeCredential,
-
+      capabilities: { ...defaultCapabilities(), extensions: [] },
       cipherSuite: impl,
       leafNodeExtensions: [georgeExtension],
     })

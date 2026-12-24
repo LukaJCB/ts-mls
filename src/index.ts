@@ -229,7 +229,8 @@ export {
   getCredentialFromLeafIndex,
 } from "./ratchetTree.js"
 
-export { type GreaseConfig, greaseCapabilities, greaseExtensions, greaseValues } from "./grease.js"
+export { greaseValues } from "./greaseValues.js"
+export { type GreaseConfig, greaseCapabilities, greaseExtensions } from "./grease.js"
 
 export {
   type LeafNode,

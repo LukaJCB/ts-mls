@@ -24,6 +24,7 @@ import { bytesToBase64 } from "./util/byteArray.js"
 import { hpkeCiphertextDecoder, hpkeCiphertextEncoder, HPKECiphertext } from "./hpkeCiphertext.js"
 import { InternalError, ValidationError } from "./mlsError.js"
 import { LeafNodePatch } from "./leafNodePatch.js"
+import { capabilitiesWithLeafNodeGrease } from "./grease.js"
 
 /** @public */
 export interface UpdatePathNode {
@@ -98,11 +99,12 @@ export async function createUpdatePath(
     mutableTreeHashCache,
   )
 
+  const extensions = patch?.extensions ?? originalLeafNode.leaf.extensions
   const updatedLeafNodeTbs: LeafNodeTBSCommit = {
     leafNodeSource: leafNodeSources.commit,
     hpkePublicKey: await cs.hpke.exportPublicKey(leafKeypair.publicKey),
-    extensions: patch?.extensions ?? originalLeafNode.leaf.extensions,
-    capabilities: patch?.capabilities ?? originalLeafNode.leaf.capabilities,
+    extensions,
+    capabilities: capabilitiesWithLeafNodeGrease(patch?.capabilities ?? originalLeafNode.leaf.capabilities, extensions),
     credential: patch?.credential ?? originalLeafNode.leaf.credential,
     signaturePublicKey: patch?.signatureKeyPair?.publicKey ?? originalLeafNode.leaf.signaturePublicKey,
     parentHash: leafParentHash[0],

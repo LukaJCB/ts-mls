@@ -3,7 +3,7 @@ import { CiphersuiteImpl } from "./crypto/ciphersuite.js"
 import { Hash } from "./crypto/hash.js"
 import {
   extensionsEqual,
-  extensionsSupportedByCapabilities,
+  groupContextExtensionsSupportedByCapabilities,
   findExtension,
   GroupContextExtension,
   GroupInfoExtension,
@@ -851,7 +851,7 @@ export async function joinGroupInternal(params: {
     }
   }
 
-  const allExtensionsSupported = extensionsSupportedByCapabilities(
+  const allExtensionsSupported = groupContextExtensionsSupportedByCapabilities(
     gi.groupContext.extensions,
     keyPackage.leafNode.capabilities,
   )
