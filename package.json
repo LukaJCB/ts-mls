@@ -61,7 +61,7 @@
     "@hpke/dhkem-x448": "1.8.1",
     "@hpke/hybridkem-x-wing": "0.7.1",
     "@hpke/ml-kem": "0.3.1",
-    "@microsoft/api-extractor": "7.61.1",
+    "@microsoft/api-extractor": "7.61.2",
     "@noble/ciphers": "2.5.0",
     "@noble/curves": "2.5.2",
     "@noble/hashes": "2.5.1",
