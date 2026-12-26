@@ -18,7 +18,8 @@ import {
   NodeIndex,
   LeafIndex,
   leafToNodeIndex,
-  level,
+  directPath,
+  leafWidth,
 } from "./treemath.js"
 
 type TreeHashInput = LeafNodeHashInput | ParentNodeHashInput
@@ -152,15 +153,20 @@ export async function treeHashWithoutLeaves(
   mutableTreeHashCache: TreeHashCache,
 ): Promise<Uint8Array> {
   const removed = new Set<number>(removedLeaves)
-  const removedNodes = removedLeaves.map(leafToNodeIndex)
-
-  const containsRemovedLeaf = (nodeIndex: NodeIndex): boolean => {
-    const span = (1 << level(nodeIndex)) - 1
-    return removedNodes.some((r) => r >= nodeIndex - span && r <= nodeIndex + span)
+  const affectedNodes = new Set<NodeIndex>()
+  const width = leafWidth(tree.length)
+  for (const leaf of removedLeaves) {
+    const nodeIndex = leafToNodeIndex(leaf)
+    if (affectedNodes.has(nodeIndex)) continue
+    affectedNodes.add(nodeIndex)
+    for (const ancestor of directPath(nodeIndex, width)) {
+      if (affectedNodes.has(ancestor)) break
+      affectedNodes.add(ancestor)
+    }
   }
 
   async function hash(nodeIndex: NodeIndex): Promise<Uint8Array> {
-    if (!containsRemovedLeaf(nodeIndex)) return treeHash(tree, nodeIndex, h, mutableTreeHashCache)
+    if (!affectedNodes.has(nodeIndex)) return treeHash(tree, nodeIndex, h, mutableTreeHashCache)
 
     if (isLeaf(nodeIndex)) {
       return h.digest(

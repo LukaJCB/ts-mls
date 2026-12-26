@@ -11,7 +11,7 @@ import { defaultCredentialTypes } from "../src/defaultCredentialType.js"
 import { defaultProposalTypes } from "../src/defaultProposalType.js"
 import { unsafeTestingAuthenticationService } from "../src/authenticationService.js"
 import { defaultLifetimeConfig } from "../src/lifetimeConfig.js"
-import { CryptoVerificationError } from "../src/mlsError.js"
+import { CryptoVerificationError, ValidationError } from "../src/mlsError.js"
 import { nodeTypes } from "../src/nodeType.js"
 import { verifyParentHashes } from "../src/parentHash.js"
 import { ProposalAdd } from "../src/proposal.js"
@@ -145,6 +145,31 @@ async function buildGroup(impl: CiphersuiteImpl, size: number, batchSize: number
 }
 
 describe("parent hash verification cost", () => {
+  test("rejects an intermediate parent missing an unmerged leaf", async () => {
+    const impl = await getCiphersuiteImpl(cipherSuiteName)
+    const state = await buildGroup(impl, 64, 8)
+    const tree = state.ratchetTree.slice()
+    const intermediate = tree[47]
+    if (intermediate?.nodeType !== nodeTypes.parent) throw new Error("Expected intermediate parent")
+    expect(intermediate.parent.unmergedLeaves).toContain(26)
+    tree[47] = {
+      ...intermediate,
+      parent: {
+        ...intermediate.parent,
+        unmergedLeaves: intermediate.parent.unmergedLeaves.filter((leaf) => leaf !== 26),
+      },
+    }
+    const error = await validateRatchetTree(
+      tree,
+      state.groupContext,
+      defaultLifetimeConfig,
+      unsafeTestingAuthenticationService,
+      state.groupContext.treeHash,
+      impl,
+    )
+    expect(error).toEqual(new ValidationError("non-blank intermediate node must list leaf node in its unmerged_leaves"))
+  })
+
   test("hashes each node about once when the tree has many unmerged leaves", async () => {
     const impl = await getCiphersuiteImpl(cipherSuiteName)
     const { ratchetTree } = await buildGroup(impl, 64, 8)
@@ -167,8 +192,46 @@ describe("parent hash verification cost", () => {
 })
 
 describe("validateRatchetTree leaf node signatures", () => {
+  test("bounds concurrent checks and verifies every leaf", async () => {
+    const impl = await getCiphersuiteImpl(cipherSuiteName)
+    const { ratchetTree, groupContext } = await buildGroup(impl, 32, 32)
+    let active = 0
+    let peak = 0
+    let checks = 0
+    const measured = {
+      ...impl,
+      signature: {
+        ...impl.signature,
+        async verify(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array) {
+          checks++
+          active++
+          peak = Math.max(peak, active)
+          try {
+            return await impl.signature.verify(publicKey, message, signature)
+          } finally {
+            active--
+          }
+        },
+      },
+    }
+    const error = await validateRatchetTree(
+      ratchetTree,
+      groupContext,
+      defaultLifetimeConfig,
+      unsafeTestingAuthenticationService,
+      groupContext.treeHash,
+      measured,
+    )
+    expect(error).toBeUndefined()
+    expect(checks).toBe(32)
+    expect(active).toBe(0)
+    expect(peak).toBeGreaterThan(1)
+    expect(peak).toBeLessThanOrEqual(16)
+  })
+
   async function treeWithBadSignature(impl: CiphersuiteImpl, leaf: number) {
-    const state = await buildGroup(impl, 8, 8)
+    const size = leaf < 8 ? 8 : 32
+    const state = await buildGroup(impl, size, size)
     const tree = state.ratchetTree.slice()
     const node = tree[leaf * 2]
     if (node?.nodeType !== nodeTypes.leaf) throw new Error("Expected leaf node")
@@ -178,7 +241,7 @@ describe("validateRatchetTree leaf node signatures", () => {
     return { state, tree }
   }
 
-  test.concurrent.each([0, 3, 7])("rejects a tree whose leaf %i has a bad signature", async (leaf) => {
+  test.concurrent.each([0, 3, 7, 16, 31])("rejects a tree whose leaf %i has a bad signature", async (leaf) => {
     const impl = await getCiphersuiteImpl(cipherSuiteName)
     const { state, tree } = await treeWithBadSignature(impl, leaf)
 
