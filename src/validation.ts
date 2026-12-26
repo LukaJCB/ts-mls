@@ -20,6 +20,7 @@ import {
   directPath,
   leafToNodeIndex,
   leafWidth,
+  NodeIndex,
 } from "./treemath.js"
 import { bytesToBase64 } from "./util/byteArray.js"
 import { constantTimeEqual } from "./util/constantTimeCompare.js"
@@ -73,6 +74,10 @@ export async function validateRatchetTree(
 
   const batchBuilder = initBatchBuilder<CredentialWithKey>(authService.batchSize)
 
+  // Defer signature checks until structural validation succeeds, then run bounded batches.
+  const leafNodeChecks: (() => Promise<MlsError | undefined>)[] = []
+  const unmergedLeafSets = new Map<NodeIndex, ReadonlySet<number>>()
+
   for (const [i, n] of tree.entries()) {
     const nodeIndex = toNodeIndex(i)
     if (n?.nodeType === nodeTypes.leaf) {
@@ -97,18 +102,17 @@ export async function validateRatchetTree(
         }
       }
 
-      const err =
+      leafNodeChecks.push(() =>
         n.leaf.leafNodeSource === leafNodeSources.key_package
-          ? await validateLeafNodeKeyPackage(n.leaf, requiredCapabilities, false, config, cs.signature)
-          : await validateLeafNodeUpdateOrCommit(
+          ? validateLeafNodeKeyPackage(n.leaf, requiredCapabilities, false, config, cs.signature)
+          : validateLeafNodeUpdateOrCommit(
               n.leaf,
               nodeToLeafIndex(nodeIndex),
               requiredCapabilities,
               groupContext,
               cs.signature,
-            )
-
-      if (err !== undefined) return err
+            ),
+      )
 
       addBatchBuilder(batchBuilder, { credential: n.leaf.credential, signaturePublicKey: n.leaf.signaturePublicKey })
     } else if (n?.nodeType === nodeTypes.parent) {
@@ -134,12 +138,23 @@ export async function validateRatchetTree(
           if (dpNode !== undefined) {
             if (dpNode.nodeType !== nodeTypes.parent) return new InternalError("Expected parent node")
 
-            if (!dpNode.parent.unmergedLeaves.includes(unmergedLeaf))
+            let unmerged = unmergedLeafSets.get(parentIdx)
+            if (unmerged === undefined) {
+              unmerged = new Set(dpNode.parent.unmergedLeaves)
+              unmergedLeafSets.set(parentIdx, unmerged)
+            }
+            if (!unmerged.has(unmergedLeaf))
               return new ValidationError("non-blank intermediate node must list leaf node in its unmerged_leaves")
           }
         }
       }
     }
+  }
+
+  for (const batch of chunk(leafNodeChecks, 16)) {
+    const errors = await Promise.all(batch.map((check) => check()))
+    const error = errors.find((err) => err !== undefined)
+    if (error !== undefined) return error
   }
 
   const batches = finalizeBatchBuilder(batchBuilder)
