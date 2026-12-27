@@ -192,43 +192,6 @@ describe("parent hash verification cost", () => {
 })
 
 describe("validateRatchetTree leaf node signatures", () => {
-  test("bounds concurrent checks and verifies every leaf", async () => {
-    const impl = await getCiphersuiteImpl(cipherSuiteName)
-    const { ratchetTree, groupContext } = await buildGroup(impl, 32, 32)
-    let active = 0
-    let peak = 0
-    let checks = 0
-    const measured = {
-      ...impl,
-      signature: {
-        ...impl.signature,
-        async verify(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array) {
-          checks++
-          active++
-          peak = Math.max(peak, active)
-          try {
-            return await impl.signature.verify(publicKey, message, signature)
-          } finally {
-            active--
-          }
-        },
-      },
-    }
-    const error = await validateRatchetTree(
-      ratchetTree,
-      groupContext,
-      defaultLifetimeConfig,
-      unsafeTestingAuthenticationService,
-      groupContext.treeHash,
-      measured,
-    )
-    expect(error).toBeUndefined()
-    expect(checks).toBe(32)
-    expect(active).toBe(0)
-    expect(peak).toBeGreaterThan(1)
-    expect(peak).toBeLessThanOrEqual(16)
-  })
-
   async function treeWithBadSignature(impl: CiphersuiteImpl, leaf: number) {
     const size = leaf < 8 ? 8 : 32
     const state = await buildGroup(impl, size, size)

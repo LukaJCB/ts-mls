@@ -890,6 +890,7 @@ export async function joinGroupInternal(params: {
       gi.groupContext.treeHash,
       cs,
       treeHashCache,
+      clientConfig.maxConcurrentCryptoOperations,
     ),
   )
 
@@ -913,6 +914,7 @@ export async function joinGroupInternal(params: {
             newLeaf,
             cs,
             tree,
+            clientConfig.maxConcurrentCryptoOperations,
           ),
           privateKeyPath,
         )

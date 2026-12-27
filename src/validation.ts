@@ -27,6 +27,7 @@ import { constantTimeEqual } from "./util/constantTimeCompare.js"
 import { addBatchBuilder, finalizeBatchBuilder, initBatchBuilder } from "./util/batchBuilder.js"
 import { chunk } from "./util/array.js"
 import { validateLeafNodeKeyPackage, validateLeafNodeUpdateOrCommit } from "./validationStructural.js"
+import { defaultMaxConcurrentCryptoOperations, mapWithConcurrency } from "./util/cryptoConcurrency.js"
 
 export async function validateExternalSenders(
   extensions: GroupContextExtension[],
@@ -59,7 +60,11 @@ export async function validateRatchetTree(
   treeHash: Uint8Array,
   cs: CiphersuiteImpl,
   mutableTreeHashCache?: TreeHashCache,
+  maxConcurrentCryptoOperations = defaultMaxConcurrentCryptoOperations,
 ): Promise<MlsError | undefined> {
+  if (!Number.isSafeInteger(maxConcurrentCryptoOperations) || maxConcurrentCryptoOperations < 1)
+    return new UsageError("maxConcurrentCryptoOperations must be a positive safe integer")
+
   const cache = mutableTreeHashCache ?? []
   const hpkeKeys = new Set<string>()
   const signatureKeys = new Set<string>()
@@ -151,8 +156,8 @@ export async function validateRatchetTree(
     }
   }
 
-  for (const batch of chunk(leafNodeChecks, 16)) {
-    const errors = await Promise.all(batch.map((check) => check()))
+  for (const batch of chunk(leafNodeChecks, maxConcurrentCryptoOperations)) {
+    const errors = await mapWithConcurrency(batch, maxConcurrentCryptoOperations, (check) => check())
     const error = errors.find((err) => err !== undefined)
     if (error !== undefined) return error
   }
@@ -169,7 +174,7 @@ export async function validateRatchetTree(
     return new ValidationError("LeafNode has credential that is not supported by member of the group")
   }
 
-  const parentHashesVerified = await verifyParentHashes(tree, cs.hash, cache)
+  const parentHashesVerified = await verifyParentHashes(tree, cs.hash, cache, maxConcurrentCryptoOperations)
 
   if (!parentHashesVerified) return new CryptoVerificationError("Unable to verify parent hash")
 

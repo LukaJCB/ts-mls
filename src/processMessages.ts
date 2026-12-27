@@ -375,6 +375,7 @@ async function processCommit(
       : [findBlankLeafNodeIndex(mutableTree) ?? toNodeIndex(mutableTree.length + 1)],
     cs.kdf,
     proposalTouchedLeaves,
+    clientConfig.maxConcurrentCryptoOperations,
   )
 
   const updatedGroupContext = await nextEpochContext(
@@ -450,6 +451,7 @@ async function applyTreeUpdate(
   excludeNodes: NodeIndex[],
   kdf: Kdf,
   proposalTouchedLeaves: readonly LeafIndex[],
+  maxConcurrentCryptoOperations?: number,
 ): Promise<[PrivateKeyPath, Uint8Array, Uint8Array, TreeHashCache]> {
   if (path === undefined) {
     const cache = deriveTreeHashCache(mutableTree.length, state.treeHashCache, proposalTouchedLeaves)
@@ -471,6 +473,7 @@ async function applyTreeUpdate(
       path,
       excludeNodes,
       cs,
+      maxConcurrentCryptoOperations,
     )
     return [pkp, commitSecret, newTreeHash, cache] as const
   } else {
@@ -491,6 +494,7 @@ async function applyTreeUpdate(
       path,
       excludeNodes,
       cs,
+      maxConcurrentCryptoOperations,
     )
     return [pkp, commitSecret, newTreeHash, cache] as const
   }
@@ -504,6 +508,7 @@ async function updatePrivateKeyPath(
   path: UpdatePath,
   excludeNodes: NodeIndex[],
   cs: CiphersuiteImpl,
+  maxConcurrentCryptoOperations?: number,
 ): Promise<[PrivateKeyPath, Uint8Array]> {
   const secret = await applyUpdatePathSecret(
     tree,
@@ -517,7 +522,7 @@ async function updatePrivateKeyPath(
   const { pathSecrets, commitSecret } = await derivePathSecrets(tree, secret.nodeIndex, secret.pathSecret, cs.kdf)
   const newPkp = mergePrivateKeyPaths(
     state.privatePath,
-    await toPrivateKeyPath(pathSecrets, state.privatePath.leafIndex, cs, tree),
+    await toPrivateKeyPath(pathSecrets, state.privatePath.leafIndex, cs, tree, maxConcurrentCryptoOperations),
   )
 
   return [newPkp, commitSecret] as const

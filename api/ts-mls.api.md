@@ -142,6 +142,8 @@ export interface ClientConfig {
     // (undocumented)
     lifetimeConfig: LifetimeConfig;
     // (undocumented)
+    maxConcurrentCryptoOperations?: number;
+    // (undocumented)
     paddingConfig: PaddingConfig;
 }
 

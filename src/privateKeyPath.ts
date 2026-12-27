@@ -14,6 +14,7 @@ import { CryptoVerificationError } from "./mlsError.js"
 import { getHpkePublicKey, RatchetTree } from "./ratchetTree.js"
 import { leafToNodeIndex, toLeafIndex } from "./treemath.js"
 import { constantTimeEqual } from "./util/constantTimeCompare.js"
+import { defaultMaxConcurrentCryptoOperations, mapWithConcurrency } from "./util/cryptoConcurrency.js"
 
 /** @public */
 export interface PrivateKeyPath {
@@ -51,9 +52,12 @@ export async function toPrivateKeyPath(
   leafIndex: number,
   cs: CiphersuiteImpl,
   tree: RatchetTree,
+  maxConcurrentCryptoOperations = defaultMaxConcurrentCryptoOperations,
 ): Promise<PrivateKeyPath> {
-  const asArray: [number, Uint8Array][] = await Promise.all(
-    Object.entries(pathSecrets).map(async ([nodeIndex, pathSecret]) => {
+  const asArray: [number, Uint8Array][] = await mapWithConcurrency(
+    Object.entries(pathSecrets),
+    maxConcurrentCryptoOperations,
+    async ([nodeIndex, pathSecret]) => {
       const nodeSecret = await deriveSecret(pathSecret, "node", cs.kdf)
       const { privateKey, publicKey } = await cs.hpke.deriveKeyPair(nodeSecret)
 
@@ -64,7 +68,7 @@ export async function toPrivateKeyPath(
       }
 
       return [Number(nodeIndex), await cs.hpke.exportPrivateKey(privateKey)] as const
-    }),
+    },
   )
 
   const privateKeys: Record<number, Uint8Array> = Object.fromEntries(asArray)

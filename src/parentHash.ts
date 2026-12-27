@@ -10,6 +10,7 @@ import { nodeTypes } from "./nodeType.js"
 import { leafNodeSources } from "./leafNodeSource.js"
 
 import { constantTimeEqual } from "./util/constantTimeCompare.js"
+import { defaultMaxConcurrentCryptoOperations, mapWithConcurrency } from "./util/cryptoConcurrency.js"
 
 interface ParentHashInput {
   encryptionKey: Uint8Array
@@ -35,6 +36,7 @@ export async function verifyParentHashes(
   tree: RatchetTree,
   h: Hash,
   mutableTreeHashCache: TreeHashCache,
+  maxConcurrentCryptoOperations = defaultMaxConcurrentCryptoOperations,
 ): Promise<boolean> {
   let hasParent = false
   for (let i = 0; i < tree.length; i++) {
@@ -46,7 +48,7 @@ export async function verifyParentHashes(
   }
   if (!hasParent) return true
 
-  const coverage = await parentHashCoverage(tree, h, mutableTreeHashCache)
+  const coverage = await parentHashCoverage(tree, h, mutableTreeHashCache, maxConcurrentCryptoOperations)
 
   for (let i = 0; i < tree.length; i++) {
     const cur = tree[i]
@@ -66,6 +68,7 @@ async function parentHashCoverage(
   tree: RatchetTree,
   h: Hash,
   mutableTreeHashCache: TreeHashCache,
+  maxConcurrentCryptoOperations: number,
 ): Promise<Map<number, number>> {
   const rootIndex = root(leafWidth(tree.length))
 
@@ -79,42 +82,40 @@ async function parentHashCoverage(
     return p
   }
 
-  const leafCovered = await Promise.all(
-    tree.map(async (node, nodeIndex) => {
-      const startIndex = toNodeIndex(nodeIndex)
-      if (!isLeaf(startIndex) || node === undefined) return undefined
+  const leafCovered = await mapWithConcurrency(tree, maxConcurrentCryptoOperations, async (node, nodeIndex) => {
+    const startIndex = toNodeIndex(nodeIndex)
+    if (!isLeaf(startIndex) || node === undefined) return undefined
 
-      const covered: NodeIndex[] = []
-      let currentIndex: NodeIndex = startIndex
-      let currentNode: Node | undefined = node
+    const covered: NodeIndex[] = []
+    let currentIndex: NodeIndex = startIndex
+    let currentNode: Node | undefined = node
 
-      while (currentIndex !== rootIndex) {
-        // A node without a parent hash (such as a leaf added by a key package) ends the chain, so its parent
-        // hash does not need to be calculated.
-        const expectedParentHash = getParentHash(currentNode)
-        if (expectedParentHash === undefined) break
+    while (currentIndex !== rootIndex) {
+      // A node without a parent hash (such as a leaf added by a key package) ends the chain, so its parent
+      // hash does not need to be calculated.
+      const expectedParentHash = getParentHash(currentNode)
+      if (expectedParentHash === undefined) break
 
-        const [parentHash, parentHashNodeIndex] = await memoedCalculate(currentIndex)
+      const [parentHash, parentHashNodeIndex] = await memoedCalculate(currentIndex)
 
-        if (parentHashNodeIndex === undefined) {
-          throw new InternalError("Reached root before completing parent hash coeverage")
-        }
-
-        if (constantTimeEqual(parentHash, expectedParentHash)) {
-          covered.push(parentHashNodeIndex)
-        } else {
-          break
-        }
-
-        currentIndex = parentHashNodeIndex
-        const nextNode = tree[currentIndex]
-        if (nextNode === undefined) break
-        currentNode = nextNode
+      if (parentHashNodeIndex === undefined) {
+        throw new InternalError("Reached root before completing parent hash coeverage")
       }
 
-      return covered
-    }),
-  )
+      if (constantTimeEqual(parentHash, expectedParentHash)) {
+        covered.push(parentHashNodeIndex)
+      } else {
+        break
+      }
+
+      currentIndex = parentHashNodeIndex
+      const nextNode = tree[currentIndex]
+      if (nextNode === undefined) break
+      currentNode = nextNode
+    }
+
+    return covered
+  })
 
   const coverage = new Map<number, number>()
   for (const covered of leafCovered) {
