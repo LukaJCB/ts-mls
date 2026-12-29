@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { validateRatchetTree } from "../../src/validation.js"
 import {
@@ -110,7 +111,7 @@ async function resignPublicCommitWithProposals(
 describe("Ratchet Tree Validation", () => {
   const suites = Object.keys(ciphersuites)
 
-  test.concurrent.each([
+  test.concurrent.for([
     { name: "accepts exactly the credential types in use", supported: [[1], [1]], valid: true },
     {
       name: "accepts additional commonly supported credential types",
@@ -126,7 +127,7 @@ describe("Ratchet Tree Validation", () => {
       valid: true,
     },
     { name: "rejects credential types unsupported by one member", supported: [[1], [2]], valid: false },
-  ])("$name", async ({ supported, valid }) => {
+  ])("$name", async ({ supported, valid }, { expect }) => {
     const impl = await getCiphersuiteImpl("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519")
     const context = { cipherSuite: impl, authService: unsafeTestingAuthenticationService }
     const makeMember = (identity: string, credentials: number[]) =>
@@ -161,60 +162,60 @@ describe("Ratchet Tree Validation", () => {
       expect(error).toEqual(new ValidationError("LeafNode has credential that is not supported by member of the group"))
   })
 
-  test.concurrent.each(suites)("structural integrity %s", async (cs) => {
-    await testStructuralIntegrity(cs as CiphersuiteName)
+  test.concurrent.for(suites)("structural integrity %s", async (cs, { expect }) => {
+    await testStructuralIntegrity(cs as CiphersuiteName, expect)
   })
 
-  test.concurrent.each(suites)("invalid parent hash %s", async (cs) => {
-    await testInvalidParentHash(cs as CiphersuiteName)
+  test.concurrent.for(suites)("invalid parent hash %s", async (cs, { expect }) => {
+    await testInvalidParentHash(cs as CiphersuiteName, expect)
   })
 
-  test.concurrent.each(suites)("invalid tree hash %s", async (cs) => {
-    await testInvalidTreeHash(cs as CiphersuiteName)
+  test.concurrent.for(suites)("invalid tree hash %s", async (cs, { expect }) => {
+    await testInvalidTreeHash(cs as CiphersuiteName, expect)
   })
 
-  test.concurrent.each(suites)("hpke public keys not unique %s", async (cs) => {
-    await testHpkePublicKeysNotUnique(cs as CiphersuiteName)
+  test.concurrent.for(suites)("hpke public keys not unique %s", async (cs, { expect }) => {
+    await testHpkePublicKeysNotUnique(cs as CiphersuiteName, expect)
   })
 
-  test.concurrent.each(suites)("UpdatePath HPKE public keys cannot duplicate tree keys %s", async (cs) => {
-    await testUpdatePathHpkePublicKeyNotUnique(cs as CiphersuiteName)
+  test.concurrent.for(suites)("UpdatePath HPKE public keys cannot duplicate tree keys %s", async (cs, { expect }) => {
+    await testUpdatePathHpkePublicKeyNotUnique(cs as CiphersuiteName, expect)
   })
 
-  test.concurrent.each(suites)("signature key not unique %s", async (cs) => {
-    await testSignatureKeyNotUnique(cs as CiphersuiteName)
+  test.concurrent.for(suites)("signature key not unique %s", async (cs, { expect }) => {
+    await testSignatureKeyNotUnique(cs as CiphersuiteName, expect)
   })
 
-  test.concurrent.each(suites)("invalid leaf node signature (commit) %s", async (cs) => {
-    await testInvalidLeafNodeSignature(cs as CiphersuiteName)
+  test.concurrent.for(suites)("invalid leaf node signature (commit) %s", async (cs, { expect }) => {
+    await testInvalidLeafNodeSignature(cs as CiphersuiteName, expect)
   })
 
-  test.concurrent.each(suites)("invalid leaf node signature (key package) %s", async (cs) => {
-    await testInvalidLeafNodeSignatureKeyPackage(cs as CiphersuiteName)
+  test.concurrent.for(suites)("invalid leaf node signature (key package) %s", async (cs, { expect }) => {
+    await testInvalidLeafNodeSignatureKeyPackage(cs as CiphersuiteName, expect)
   })
 
-  test.concurrent.each(suites)("invalid keypackage signature %s", async (cs) => {
-    await testInvalidKeyPackageSignature(cs as CiphersuiteName)
+  test.concurrent.for(suites)("invalid keypackage signature %s", async (cs, { expect }) => {
+    await testInvalidKeyPackageSignature(cs as CiphersuiteName, expect)
   })
 
-  test.concurrent.each(suites)("invalid cipher suite %s", async (cs) => {
-    await testInvalidCipherSuite(cs as CiphersuiteName)
+  test.concurrent.for(suites)("invalid cipher suite %s", async (cs, { expect }) => {
+    await testInvalidCipherSuite(cs as CiphersuiteName, expect)
   })
 
-  test.concurrent.each(suites)("invalid mls version %s", async (cs) => {
-    await testInvalidMlsVersion(cs as CiphersuiteName)
+  test.concurrent.for(suites)("invalid mls version %s", async (cs, { expect }) => {
+    await testInvalidMlsVersion(cs as CiphersuiteName, expect)
   })
 
-  test.concurrent.each(suites)("invalid credential %s", async (cs) => {
-    await testInvalidCredential(cs as CiphersuiteName)
+  test.concurrent.for(suites)("invalid credential %s", async (cs, { expect }) => {
+    await testInvalidCredential(cs as CiphersuiteName, expect)
   })
 
-  test.concurrent.each(suites)("Authentication Batching %s", async (cs) => {
-    await testAuthenticationBatching(cs as CiphersuiteName)
+  test.concurrent.for(suites)("Authentication Batching %s", async (cs, { expect }) => {
+    await testAuthenticationBatching(cs as CiphersuiteName, expect)
   })
 })
 
-async function testAuthenticationBatching(cipherSuite: CiphersuiteName) {
+async function testAuthenticationBatching(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
   const alice = await generateDefaultKeyPackage(
     { credentialType: defaultCredentialTypes.basic, identity: new TextEncoder().encode("alice") },
@@ -354,7 +355,7 @@ async function testAuthenticationBatching(cipherSuite: CiphersuiteName) {
   expect(signerChecks).toBe(2)
 }
 
-async function testStructuralIntegrity(cipherSuite: CiphersuiteName) {
+async function testStructuralIntegrity(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
   const aliceCredential: Credential = {
     credentialType: defaultCredentialTypes.basic,
@@ -401,7 +402,7 @@ async function testStructuralIntegrity(cipherSuite: CiphersuiteName) {
   expect(error?.message).toBe("Received Ratchet Tree is not structurally sound")
 }
 
-async function testInvalidParentHash(cipherSuite: CiphersuiteName) {
+async function testInvalidParentHash(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -517,7 +518,7 @@ async function resignLeafNode(
   }
 }
 
-async function testHpkePublicKeysNotUnique(cipherSuite: CiphersuiteName) {
+async function testHpkePublicKeysNotUnique(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -603,7 +604,7 @@ async function testHpkePublicKeysNotUnique(cipherSuite: CiphersuiteName) {
   ).rejects.toThrow(new ValidationError("hpke keys not unique"))
 }
 
-async function testUpdatePathHpkePublicKeyNotUnique(cipherSuite: CiphersuiteName) {
+async function testUpdatePathHpkePublicKeyNotUnique(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
   const context = { cipherSuite: impl, authService: unsafeTestingAuthenticationService }
 
@@ -681,7 +682,7 @@ async function testUpdatePathHpkePublicKeyNotUnique(cipherSuite: CiphersuiteName
   ).rejects.toThrow(new ValidationError("hpke keys not unique"))
 }
 
-async function testInvalidLeafNodeSignature(cipherSuite: CiphersuiteName) {
+async function testInvalidLeafNodeSignature(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -766,7 +767,7 @@ async function testInvalidLeafNodeSignature(cipherSuite: CiphersuiteName) {
   ).rejects.toThrow(new CryptoVerificationError("Could not verify leaf node signature"))
 }
 
-async function testInvalidLeafNodeSignatureKeyPackage(cipherSuite: CiphersuiteName) {
+async function testInvalidLeafNodeSignatureKeyPackage(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -822,7 +823,7 @@ async function testInvalidLeafNodeSignatureKeyPackage(cipherSuite: CiphersuiteNa
   ).rejects.toThrow(new CryptoVerificationError("Could not verify leaf node signature"))
 }
 
-async function testInvalidKeyPackageSignature(cipherSuite: CiphersuiteName) {
+async function testInvalidKeyPackageSignature(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -861,7 +862,7 @@ async function testInvalidKeyPackageSignature(cipherSuite: CiphersuiteName) {
   ).rejects.toThrow(new CryptoVerificationError("Invalid keypackage signature"))
 }
 
-async function testInvalidCipherSuite(cipherSuite: CiphersuiteName) {
+async function testInvalidCipherSuite(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -954,7 +955,7 @@ async function testInvalidCipherSuite(cipherSuite: CiphersuiteName) {
   )
 }
 
-async function testInvalidMlsVersion(cipherSuite: CiphersuiteName) {
+async function testInvalidMlsVersion(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -1046,7 +1047,7 @@ async function testInvalidMlsVersion(cipherSuite: CiphersuiteName) {
   )
 }
 
-async function testInvalidCredential(cipherSuite: CiphersuiteName) {
+async function testInvalidCredential(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -1123,7 +1124,7 @@ async function testInvalidCredential(cipherSuite: CiphersuiteName) {
   expect(err?.message).toBe("Could not validate credentials: error")
 }
 
-async function testSignatureKeyNotUnique(cipherSuite: CiphersuiteName) {
+async function testSignatureKeyNotUnique(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const sigKeys = await impl.signature.keygen()
@@ -1177,7 +1178,7 @@ async function testSignatureKeyNotUnique(cipherSuite: CiphersuiteName) {
   ).rejects.toThrow(new ValidationError("signature keys not unique"))
 }
 
-async function testInvalidTreeHash(cipherSuite: CiphersuiteName) {
+async function testInvalidTreeHash(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {

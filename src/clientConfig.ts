@@ -2,6 +2,7 @@ import { defaultKeyPackageEqualityConfig, KeyPackageEqualityConfig } from "./key
 import { defaultKeyRetentionConfig, KeyRetentionConfig } from "./keyRetentionConfig.js"
 import { defaultLifetimeConfig, LifetimeConfig } from "./lifetimeConfig.js"
 import { defaultPaddingConfig, PaddingConfig } from "./paddingConfig.js"
+import { defaultMaxConcurrentCryptoOperations } from "./util/cryptoConcurrency.js"
 
 /** @public */
 export interface ClientConfig {
@@ -9,11 +10,13 @@ export interface ClientConfig {
   lifetimeConfig: LifetimeConfig
   keyPackageEqualityConfig: KeyPackageEqualityConfig
   paddingConfig: PaddingConfig
+  maxConcurrentCryptoOperations?: number
 }
 
-export const defaultClientConfig: ClientConfig = {
+export const defaultClientConfig = {
   keyRetentionConfig: defaultKeyRetentionConfig,
   lifetimeConfig: defaultLifetimeConfig,
   keyPackageEqualityConfig: defaultKeyPackageEqualityConfig,
   paddingConfig: defaultPaddingConfig,
-}
+  maxConcurrentCryptoOperations: defaultMaxConcurrentCryptoOperations,
+} satisfies ClientConfig

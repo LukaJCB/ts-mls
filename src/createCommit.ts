@@ -50,6 +50,7 @@ import {
 } from "./ratchetTree.js"
 import { createSecretTree, SecretTree } from "./secretTree.js"
 import { treeHashRoot, TreeHashCache } from "./treeHash.js"
+import { defaultMaxConcurrentCryptoOperations, mapWithConcurrency } from "./util/cryptoConcurrency.js"
 import {
   directPath,
   LeafIndex,
@@ -172,6 +173,7 @@ export async function createCommitInternal(
         treeHashCache,
         excludeNodes,
         options.leafNodePatch,
+        clientConfig.maxConcurrentCryptoOperations,
       )
     : [mutableTree, undefined, [] as PathSecret[], undefined, undefined, new Uint8Array(cipherSuite.kdf.size)]
 
@@ -179,7 +181,13 @@ export async function createCommitInternal(
     newPrivateKey !== undefined
       ? updateLeafKey(state.privatePath, await cipherSuite.hpke.exportPrivateKey(newPrivateKey))
       : state.privatePath,
-    await toPrivateKeyPath(pathToPathSecrets(pathSecrets), state.privatePath.leafIndex, cipherSuite, tree),
+    await toPrivateKeyPath(
+      pathToPathSecrets(pathSecrets),
+      state.privatePath.leafIndex,
+      cipherSuite,
+      tree,
+      clientConfig.maxConcurrentCryptoOperations,
+    ),
   )
 
   const { signature, framedContent } = await createContentCommitSignature(
@@ -245,6 +253,7 @@ export async function createCommitInternal(
     res,
     pathSecrets,
     groupInfoExtensions,
+    clientConfig.maxConcurrentCryptoOperations,
   )
 
   const groupActiveState: GroupActiveState = res.selfRemoved
@@ -331,6 +340,7 @@ async function createWelcome(
   res: ApplyProposalsResult,
   pathSecrets: PathSecret[],
   extensions: GroupInfoExtension[],
+  maxConcurrentCryptoOperations = defaultMaxConcurrentCryptoOperations,
 ): Promise<Welcome | undefined> {
   const groupInfo = ratchetTreeExtension
     ? await createGroupInfoWithRatchetTree(groupContext, confirmationTag, state, tree, extensions, cs)
@@ -340,8 +350,10 @@ async function createWelcome(
 
   const encryptedGroupSecrets: EncryptedGroupSecrets[] =
     res.additionalResult.kind === "memberCommit"
-      ? await Promise.all(
-          res.additionalResult.addedLeafNodes.map(([leafNodeIndex, keyPackage]) => {
+      ? await mapWithConcurrency(
+          res.additionalResult.addedLeafNodes,
+          maxConcurrentCryptoOperations,
+          ([leafNodeIndex, keyPackage]) => {
             return createEncryptedGroupSecrets(
               tree,
               leafNodeIndex,
@@ -353,7 +365,7 @@ async function createWelcome(
               epochSecrets,
               res,
             )
-          }),
+          },
         )
       : []
 
@@ -633,6 +645,8 @@ export async function joinGroupExternal(params: {
       authService,
       groupInfo.groupContext.treeHash,
       cs,
+      undefined,
+      clientConfig.maxConcurrentCryptoOperations,
     ),
   )
 
@@ -666,10 +680,18 @@ export async function joinGroupExternal(params: {
     cs,
     externalTreeHashCache,
     [],
+    undefined,
+    clientConfig.maxConcurrentCryptoOperations,
   )
 
   const privateKeyPath = updateLeafKey(
-    await toPrivateKeyPath(pathToPathSecrets(pathSecrets), nodeToLeafIndex(newLeafNodeIndex), cs, newTree),
+    await toPrivateKeyPath(
+      pathToPathSecrets(pathSecrets),
+      nodeToLeafIndex(newLeafNodeIndex),
+      cs,
+      newTree,
+      clientConfig.maxConcurrentCryptoOperations,
+    ),
     await cs.hpke.exportPrivateKey(newPrivateKey),
   )
 

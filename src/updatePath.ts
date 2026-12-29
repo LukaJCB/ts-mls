@@ -24,6 +24,7 @@ import { bytesToBase64 } from "./util/byteArray.js"
 import { hpkeCiphertextDecoder, hpkeCiphertextEncoder, HPKECiphertext } from "./hpkeCiphertext.js"
 import { InternalError, ValidationError } from "./mlsError.js"
 import { LeafNodePatch } from "./leafNodePatch.js"
+import { defaultMaxConcurrentCryptoOperations, mapWithConcurrency } from "./util/cryptoConcurrency.js"
 import { capabilitiesWithLeafNodeGrease } from "./grease.js"
 
 /** @public */
@@ -73,6 +74,7 @@ export async function createUpdatePath(
   mutableTreeHashCache: TreeHashCache,
   excludeNodes: NodeIndex[],
   patch?: LeafNodePatch,
+  maxConcurrentCryptoOperations = defaultMaxConcurrentCryptoOperations,
 ): Promise<[RatchetTree, UpdatePath, PathSecret[], PrivateKey, Uint8Array, Uint8Array]> {
   const originalLeafNode = mutableTree[leafToNodeIndex(senderLeafIndex)]
   if (originalLeafNode === undefined || originalLeafNode.nodeType === nodeTypes.parent)
@@ -136,46 +138,49 @@ export async function createUpdatePath(
   ps.pop()
   const pathSecrets = ps.reverse()
 
-  const encrypt = encryptSecretsForPath(mutableTree, updatedGroupContext, cs)
-  const updatePathNodes: UpdatePathNode[] = await Promise.all(pathSecrets.map(encrypt))
+  const updatePathNodes = await encryptSecretsForPaths(
+    mutableTree,
+    updatedGroupContext,
+    cs,
+    pathSecrets,
+    maxConcurrentCryptoOperations,
+  )
 
   const updatePath: UpdatePath = { leafNode: updatedLeafNode, nodes: updatePathNodes }
 
   return [mutableTree, updatePath, pathSecrets, leafKeypair.privateKey, updatedTreeHash, commitSecret] as const
 }
 
-const HPKE_ENCRYPT_BATCH_SIZE = 512
-
-//TODO should we add configurable parallelism?
-function encryptSecretsForPath(
+async function encryptSecretsForPaths(
   updatedTree: RatchetTree,
   updatedGroupContext: GroupContext,
   cs: CiphersuiteImpl,
-): (pathSecret: PathSecret) => Promise<UpdatePathNode> {
-  return async (pathSecret) => {
-    const key = getHpkePublicKey(updatedTree[pathSecret.nodeIndex]!)
-    const encodedContext = encode(groupContextEncoder, updatedGroupContext)
-
-    const encryptedPathSecret = new Array<HPKECiphertext>(pathSecret.sendTo.length)
-    for (let start = 0; start < pathSecret.sendTo.length; start += HPKE_ENCRYPT_BATCH_SIZE) {
-      const end = Math.min(start + HPKE_ENCRYPT_BATCH_SIZE, pathSecret.sendTo.length)
-      const batch = await Promise.all(
-        pathSecret.sendTo.slice(start, end).map(async (nodeIndex) => {
-          const { ct, enc } = await encryptWithLabel(
-            await cs.hpke.importPublicKey(getHpkePublicKey(updatedTree[nodeIndex]!)),
-            "UpdatePathNode",
-            encodedContext,
-            pathSecret.secret,
-            cs.hpke,
-          )
-          return { ciphertext: ct, kemOutput: enc }
-        }),
+  pathSecrets: PathSecret[],
+  maxConcurrentCryptoOperations: number,
+): Promise<UpdatePathNode[]> {
+  const encodedContext = encode(groupContextEncoder, updatedGroupContext)
+  // Flatten recipients so one limit covers all path levels, then restore their original grouping.
+  const recipients = pathSecrets.flatMap(({ secret, sendTo }) => sendTo.map((nodeIndex) => ({ nodeIndex, secret })))
+  const ciphertexts = await mapWithConcurrency(
+    recipients,
+    maxConcurrentCryptoOperations,
+    async ({ nodeIndex, secret }) => {
+      const { ct, enc } = await encryptWithLabel(
+        await cs.hpke.importPublicKey(getHpkePublicKey(updatedTree[nodeIndex]!)),
+        "UpdatePathNode",
+        encodedContext,
+        secret,
+        cs.hpke,
       )
-      for (let j = 0; j < batch.length; j++) encryptedPathSecret[start + j] = batch[j]!
-    }
-
-    return { hpkePublicKey: key, encryptedPathSecret }
-  }
+      return { ciphertext: ct, kemOutput: enc }
+    },
+  )
+  let offset = 0
+  return pathSecrets.map(({ nodeIndex, sendTo }) => {
+    const encryptedPathSecret = ciphertexts.slice(offset, offset + sendTo.length)
+    offset += sendTo.length
+    return { hpkePublicKey: getHpkePublicKey(updatedTree[nodeIndex]!), encryptedPathSecret }
+  })
 }
 
 function blankStructuralDirectPath(mutableTree: RatchetTree, senderLeafIndex: LeafIndex): void {
