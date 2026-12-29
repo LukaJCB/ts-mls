@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { createGroupInfoWithExternalPub } from "../../src/createCommit.js"
 import { Credential } from "../../src/credential.js"
@@ -15,11 +16,11 @@ import { wireformats } from "../../src/wireformat.js"
 import { unsafeTestingAuthenticationService } from "../../src/authenticationService.js"
 import { createCommitEnsureNoMutation, processMessageEnsureNoMutation } from "./common.js"
 
-test.concurrent.each(Object.keys(ciphersuites))(`External proposal with multiple senders %s`, async (cs) => {
-  await externalProposalMultipleSendersTest(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))(`External proposal with multiple senders %s`, async (cs, { expect }) => {
+  await externalProposalMultipleSendersTest(cs as CiphersuiteName, expect)
 })
 
-async function externalProposalMultipleSendersTest(cipherSuite: CiphersuiteName) {
+async function externalProposalMultipleSendersTest(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {

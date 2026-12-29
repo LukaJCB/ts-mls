@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { generateKeyPackage } from "../src/keyPackage.js"
 import { Credential } from "../src/credential.js"
 import { CustomExtension, makeCustomExtension } from "../src/extension.js"
@@ -5,11 +6,11 @@ import { CiphersuiteName, ciphersuites } from "../src/crypto/ciphersuite.js"
 import { getCiphersuiteImpl } from "../src/crypto/getCiphersuiteImpl.js"
 import { defaultCredentialTypes } from "../src/defaultCredentialType.js"
 
-test.concurrent.each(Object.keys(ciphersuites))(`KeyPackage Extension Separation %s`, async (cs) => {
-  await keyPackageExtensionSeparationTest(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))(`KeyPackage Extension Separation %s`, async (cs, { expect }) => {
+  await keyPackageExtensionSeparationTest(cs as CiphersuiteName, expect)
 })
 
-async function keyPackageExtensionSeparationTest(cipherSuite: CiphersuiteName) {
+async function keyPackageExtensionSeparationTest(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const credential: Credential = {

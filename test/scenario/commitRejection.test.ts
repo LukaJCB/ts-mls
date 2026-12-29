@@ -142,7 +142,7 @@ test.each([false, true])("rejected commits advance the sending ratchet (initiali
   retried.consumed.forEach(zeroOutUint8Array)
   bobAfterCommit.consumed.forEach(zeroOutUint8Array)
   expect(state.keySchedule.epochAuthenticator).toStrictEqual(bobAfterCommit.newState.keySchedule.epochAuthenticator)
-  await testEveryoneCanMessageEveryone([state, bobAfterCommit.newState], impl)
+  await testEveryoneCanMessageEveryone([state, bobAfterCommit.newState], impl, expect)
 })
 
 test.each([0, 4])("handles a competing commit after rejection with %i retained epochs", async (retainedEpochs) => {
@@ -156,7 +156,7 @@ test.each([0, 4])("handles a competing commit after rejection with %i retained e
   accepted.consumed.forEach(zeroOutUint8Array)
   winner.consumed.forEach(zeroOutUint8Array)
   expect(accepted.newState.keySchedule.epochAuthenticator).toStrictEqual(winner.newState.keySchedule.epochAuthenticator)
-  await testEveryoneCanMessageEveryone([accepted.newState, winner.newState], impl)
+  await testEveryoneCanMessageEveryone([accepted.newState, winner.newState], impl, expect)
 })
 
 test("rejection preserves history that merging would prune", async () => {
@@ -182,7 +182,7 @@ test("rejection preserves history that merging would prune", async () => {
     message: accepted.commit,
   })
   bobAfterCommit.consumed.forEach(zeroOutUint8Array)
-  await testEveryoneCanMessageEveryone([received.newState, bobAfterCommit.newState], impl)
+  await testEveryoneCanMessageEveryone([received.newState, bobAfterCommit.newState], impl, expect)
 })
 
 test("rejecting an Add-only commit preserves private keys shared with the current epoch", async () => {
@@ -207,7 +207,7 @@ test("rejecting an Add-only commit preserves private keys shared with the curren
   const processed = await processMessage({ context, state: bobGroup, message: retried.commit })
   retried.consumed.forEach(zeroOutUint8Array)
   processed.consumed.forEach(zeroOutUint8Array)
-  await testEveryoneCanMessageEveryone([retried.newState, processed.newState], impl)
+  await testEveryoneCanMessageEveryone([retried.newState, processed.newState], impl, expect)
 })
 
 test.each([false, true])(
@@ -252,6 +252,6 @@ test.each([false, true])(
     const processed = await processMessage({ context, state: bobGroup, message: retried.commit })
     retried.consumed.forEach(zeroOutUint8Array)
     processed.consumed.forEach(zeroOutUint8Array)
-    await testEveryoneCanMessageEveryone([retried.newState, processed.newState], impl)
+    await testEveryoneCanMessageEveryone([retried.newState, processed.newState], impl, expect)
   },
 )

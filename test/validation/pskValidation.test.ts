@@ -141,48 +141,54 @@ const invalidPsks = [
   },
 ]
 
-test.concurrent.each(invalidPsks)("Ordinary commit creation rejects $name", async ({ usage, nonceDelta, error }) => {
-  const { impl, context, aliceState } = await setup()
-  const preSharedKeyId: PskId = {
-    psktype: pskTypes.resumption,
-    usage,
-    pskGroupId: aliceState.groupContext.groupId,
-    pskEpoch: aliceState.groupContext.epoch,
-    pskNonce: impl.rng.randomBytes(nonceDelta === undefined ? 0 : impl.kdf.size + nonceDelta),
-  }
-  await expect(
-    createCommit({
-      context,
-      state: aliceState,
-      extraProposals: [{ proposalType: defaultProposalTypes.psk, psk: { preSharedKeyId } }],
-    }).then(() => undefined),
-  ).rejects.toThrow(new ValidationError(error))
-})
+test.concurrent.for(invalidPsks)(
+  "Ordinary commit creation rejects $name",
+  async ({ usage, nonceDelta, error }, { expect }) => {
+    const { impl, context, aliceState } = await setup()
+    const preSharedKeyId: PskId = {
+      psktype: pskTypes.resumption,
+      usage,
+      pskGroupId: aliceState.groupContext.groupId,
+      pskEpoch: aliceState.groupContext.epoch,
+      pskNonce: impl.rng.randomBytes(nonceDelta === undefined ? 0 : impl.kdf.size + nonceDelta),
+    }
+    await expect(
+      createCommit({
+        context,
+        state: aliceState,
+        extraProposals: [{ proposalType: defaultProposalTypes.psk, psk: { preSharedKeyId } }],
+      }).then(() => undefined),
+    ).rejects.toThrow(new ValidationError(error))
+  },
+)
 
-test.concurrent.each(invalidPsks)("Ordinary commit receipt rejects $name", async ({ usage, nonceDelta, error }) => {
-  const { impl, context, aliceState, bobState } = await setup()
-  const preSharedKeyId: PskId = {
-    psktype: pskTypes.resumption,
-    usage,
-    pskGroupId: aliceState.groupContext.groupId,
-    pskEpoch: aliceState.groupContext.epoch,
-    pskNonce: impl.rng.randomBytes(nonceDelta === undefined ? 0 : impl.kdf.size + nonceDelta),
-  }
-  const { message } = await signPskCommit(
-    aliceState,
-    { proposalType: defaultProposalTypes.psk, psk: { preSharedKeyId } },
-    impl,
-  )
-  const before = encode(clientStateEncoder, bobState)
-  await expect(processMessage({ context, state: bobState, message }).then(() => undefined)).rejects.toThrow(
-    new ValidationError(error),
-  )
-  expect(encode(clientStateEncoder, bobState)).toStrictEqual(before)
-})
+test.concurrent.for(invalidPsks)(
+  "Ordinary commit receipt rejects $name",
+  async ({ usage, nonceDelta, error }, { expect }) => {
+    const { impl, context, aliceState, bobState } = await setup()
+    const preSharedKeyId: PskId = {
+      psktype: pskTypes.resumption,
+      usage,
+      pskGroupId: aliceState.groupContext.groupId,
+      pskEpoch: aliceState.groupContext.epoch,
+      pskNonce: impl.rng.randomBytes(nonceDelta === undefined ? 0 : impl.kdf.size + nonceDelta),
+    }
+    const { message } = await signPskCommit(
+      aliceState,
+      { proposalType: defaultProposalTypes.psk, psk: { preSharedKeyId } },
+      impl,
+    )
+    const before = encode(clientStateEncoder, bobState)
+    await expect(processMessage({ context, state: bobState, message }).then(() => undefined)).rejects.toThrow(
+      new ValidationError(error),
+    )
+    expect(encode(clientStateEncoder, bobState)).toStrictEqual(before)
+  },
+)
 
-test.concurrent.each(invalidPsks)(
+test.concurrent.for(invalidPsks)(
   "Standalone PSK proposal receipt rejects $name",
-  async ({ usage, nonceDelta, error }) => {
+  async ({ usage, nonceDelta, error }, { expect }) => {
     const { impl, context, aliceState, bobState } = await setup()
     const proposed = await createProposal({
       context,
@@ -209,9 +215,9 @@ test.concurrent.each(invalidPsks)(
   },
 )
 
-test.concurrent.each(["creation", "receipt"] as const)(
+test.concurrent.for(["creation", "receipt"] as const)(
   "Ordinary commit %s rejects an empty external PSK nonce",
-  async (operation) => {
+  async (operation, { expect }) => {
     const { impl, context, aliceState, bobState } = await setup()
     const pskId = new TextEncoder().encode("external-psk")
     const secret = impl.rng.randomBytes(impl.kdf.size)

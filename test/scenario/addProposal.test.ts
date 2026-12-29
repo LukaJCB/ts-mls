@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { createProposal } from "../../src/createMessage.js"
 import { Credential } from "../../src/credential.js"
@@ -18,12 +19,12 @@ import { wireformats } from "../../src/wireformat.js"
 import { AuthenticationService, unsafeTestingAuthenticationService } from "../../src/authenticationService.js"
 import { AuthenticationError } from "../../src/mlsError.js"
 
-test.concurrent.each(Object.keys(ciphersuites))(`Add Proposal %s`, async (cs) => {
-  await addProposalRoundtrip(cs as CiphersuiteName, true)
-  await addProposalRoundtrip(cs as CiphersuiteName, false)
+test.concurrent.for(Object.keys(ciphersuites))(`Add Proposal %s`, async (cs, { expect }) => {
+  await addProposalRoundtrip(cs as CiphersuiteName, true, expect)
+  await addProposalRoundtrip(cs as CiphersuiteName, false, expect)
 })
 
-async function addProposalRoundtrip(cipherSuite: CiphersuiteName, publicMessage: boolean) {
+async function addProposalRoundtrip(cipherSuite: CiphersuiteName, publicMessage: boolean, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
   const preferredWireformat = publicMessage ? wireformats.mls_public_message : wireformats.mls_private_message
 
@@ -145,8 +146,8 @@ async function addProposalRoundtrip(cipherSuite: CiphersuiteName, publicMessage:
   expect(bobGroup.unappliedProposals).toEqual({})
   expect(aliceGroup.unappliedProposals).toEqual({})
 
-  await checkHpkeKeysMatch(aliceGroup, impl)
-  await checkHpkeKeysMatch(bobGroup, impl)
-  await checkHpkeKeysMatch(charlieGroup, impl)
-  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup, charlieGroup], impl)
+  await checkHpkeKeysMatch(aliceGroup, impl, expect)
+  await checkHpkeKeysMatch(bobGroup, impl, expect)
+  await checkHpkeKeysMatch(charlieGroup, impl, expect)
+  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup, charlieGroup], impl, expect)
 }

@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import json from "../../test_vectors/crypto-basics.json"
 import { CiphersuiteImpl } from "../../src/crypto/ciphersuite.js"
 import { bytesToHex, hexToBytes } from "@noble/ciphers/utils.js"
@@ -7,25 +8,32 @@ import { deriveSecret, deriveTreeSecret, expandWithLabel } from "../../src/crypt
 import { decryptWithLabel, encryptWithLabel } from "../../src/crypto/hpke.js"
 import { defaultCryptoProvider, nobleCryptoProvider } from "../../src/index.js"
 
-test.concurrent.each(json.map((x, index) => [index, x]))(`crypto-basics test vectors %i`, async (_index, x) => {
-  const impl = await defaultCryptoProvider.getCiphersuiteImpl(x.cipher_suite)
-  const nobleImpl = await nobleCryptoProvider.getCiphersuiteImpl(x.cipher_suite)
-  await testRefHash(impl, x.ref_hash)
-  await testDeriveSecret(impl, x.derive_secret)
-  await testDeriveTreeSecret(impl, x.derive_tree_secret)
-  await testExpandWithLabel(impl, x.expand_with_label)
-  await testEncryptWithLabel(impl, x.encrypt_with_label)
+test.concurrent.for(json.map((x, index) => [index, x] as const))(
+  `crypto-basics test vectors %i`,
+  async ([_index, x], { expect }) => {
+    const impl = await defaultCryptoProvider.getCiphersuiteImpl(x.cipher_suite)
+    const nobleImpl = await nobleCryptoProvider.getCiphersuiteImpl(x.cipher_suite)
+    await testRefHash(impl, x.ref_hash, expect)
+    await testDeriveSecret(impl, x.derive_secret, expect)
+    await testDeriveTreeSecret(impl, x.derive_tree_secret, expect)
+    await testExpandWithLabel(impl, x.expand_with_label, expect)
+    await testEncryptWithLabel(impl, x.encrypt_with_label, expect)
 
-  await testRefHash(nobleImpl, x.ref_hash)
-  await testDeriveSecret(nobleImpl, x.derive_secret)
-  await testDeriveTreeSecret(nobleImpl, x.derive_tree_secret)
-  await testExpandWithLabel(nobleImpl, x.expand_with_label)
-  await testEncryptWithLabel(nobleImpl, x.encrypt_with_label)
+    await testRefHash(nobleImpl, x.ref_hash, expect)
+    await testDeriveSecret(nobleImpl, x.derive_secret, expect)
+    await testDeriveTreeSecret(nobleImpl, x.derive_tree_secret, expect)
+    await testExpandWithLabel(nobleImpl, x.expand_with_label, expect)
+    await testEncryptWithLabel(nobleImpl, x.encrypt_with_label, expect)
 
-  await testSignWithLabel(impl, x.sign_with_label)
-})
+    await testSignWithLabel(impl, x.sign_with_label, expect)
+  },
+)
 
-async function testDeriveSecret(impl: CiphersuiteImpl, o: { label: string; secret: string; out: string }) {
+async function testDeriveSecret(
+  impl: CiphersuiteImpl,
+  o: { label: string; secret: string; out: string },
+  expect: ExpectStatic,
+) {
   //out == DeriveSecret(secret, label)
   const res = await deriveSecret(hexToBytes(o.secret), o.label, impl.kdf)
   expect(bytesToHex(res)).toBe(o.out)
@@ -34,6 +42,7 @@ async function testDeriveSecret(impl: CiphersuiteImpl, o: { label: string; secre
 async function testDeriveTreeSecret(
   impl: CiphersuiteImpl,
   o: { label: string; secret: string; generation: number; out: string },
+  expect: ExpectStatic,
 ) {
   //out == DeriveTreeSecret(secret, label, generation, length)
   const res = await deriveTreeSecret(hexToBytes(o.secret), o.label, o.generation, impl.kdf.size, impl.kdf)
@@ -43,13 +52,18 @@ async function testDeriveTreeSecret(
 async function testExpandWithLabel(
   impl: CiphersuiteImpl,
   o: { label: string; secret: string; length: number; context: string; out: string },
+  expect: ExpectStatic,
 ) {
   //out == ExpandWithLabel(secret, label, context, length)
   const res = await expandWithLabel(hexToBytes(o.secret), o.label, hexToBytes(o.context), o.length, impl.kdf)
   expect(bytesToHex(res)).toBe(o.out)
 }
 
-async function testRefHash(impl: CiphersuiteImpl, o: { label: string; value: string; out: string }) {
+async function testRefHash(
+  impl: CiphersuiteImpl,
+  o: { label: string; value: string; out: string },
+  expect: ExpectStatic,
+) {
   //out == RefHash(label, value)
   const res = await refhash(o.label, hexToBytes(o.value), impl.hash)
   expect(bytesToHex(res)).toBe(o.out)
@@ -58,6 +72,7 @@ async function testRefHash(impl: CiphersuiteImpl, o: { label: string; value: str
 async function testSignWithLabel(
   impl: CiphersuiteImpl,
   o: { label: string; content: string; priv: string; pub: string; signature: string },
+  expect: ExpectStatic,
 ) {
   //VerifyWithLabel(pub, label, content, signature) == true
   const v = await verifyWithLabel(
@@ -86,6 +101,7 @@ async function testEncryptWithLabel(
     priv: string
     pub: string
   },
+  expect: ExpectStatic,
 ) {
   const privateKey = await impl.hpke.importPrivateKey(hexToBytes(o.priv))
   const publicKey = await impl.hpke.importPublicKey(hexToBytes(o.pub))

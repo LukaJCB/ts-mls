@@ -1,13 +1,17 @@
+import type { ExpectStatic } from "vitest"
 import json from "../../test_vectors/psk_secret.json"
 import { CiphersuiteImpl } from "../../src/crypto/ciphersuite.js"
 import { computePskSecret, PreSharedKeyIdExternal, pskTypes } from "../../src/presharedkey.js"
 import { bytesToHex, hexToBytes } from "@noble/ciphers/utils.js"
 import { defaultCryptoProvider } from "../../src/index.js"
 
-test.concurrent.each(json.map((x, index) => [index, x]))(`psk_secret test vectors %i`, async (_index, x) => {
-  const impl = await defaultCryptoProvider.getCiphersuiteImpl(x.cipher_suite)
-  await testPskSecret(x.psk_secret, x.psks, impl)
-})
+test.concurrent.for(json.map((x, index) => [index, x] as const))(
+  `psk_secret test vectors %i`,
+  async ([_index, x], { expect }) => {
+    const impl = await defaultCryptoProvider.getCiphersuiteImpl(x.cipher_suite)
+    await testPskSecret(x.psk_secret, x.psks, impl, expect)
+  },
+)
 
 type Psk = {
   psk_id: string
@@ -22,7 +26,7 @@ function toExternalPsk(p: Psk): [PreSharedKeyIdExternal, Uint8Array] {
   ]
 }
 
-async function testPskSecret(secret: string, psks: Psk[], impl: CiphersuiteImpl) {
+async function testPskSecret(secret: string, psks: Psk[], impl: CiphersuiteImpl, expect: ExpectStatic) {
   const computedSecret = await computePskSecret(psks.map(toExternalPsk), impl)
   expect(bytesToHex(computedSecret)).toBe(secret)
 }

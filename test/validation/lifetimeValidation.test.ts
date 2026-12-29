@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { unsafeTestingAuthenticationService } from "../../src/authenticationService.js"
 import { defaultClientConfig } from "../../src/clientConfig.js"
 import { clientStateEncoder, createGroup, joinGroup } from "../../src/clientState.js"
@@ -14,11 +15,11 @@ import { processKeyPackage, processMessage } from "../../src/processMessages.js"
 import { ProposalAdd } from "../../src/proposal.js"
 import { wireformats } from "../../src/wireformat.js"
 
-test.concurrent.each(Object.keys(ciphersuites))("Maximum total lifetime %s", async (cs) => {
-  await maximumTotalLifetimeTest(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))("Maximum total lifetime %s", async (cs, { expect }) => {
+  await maximumTotalLifetimeTest(cs as CiphersuiteName, expect)
 })
 
-async function maximumTotalLifetimeTest(cipherSuite: CiphersuiteName) {
+async function maximumTotalLifetimeTest(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
   const maximumTotalLifetime = 3600n
   const now = BigInt(Math.floor(Date.now() / 1000))

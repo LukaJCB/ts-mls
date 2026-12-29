@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { CiphersuiteImpl } from "../../src/crypto/ciphersuite.js"
 import { ratchetTreeDecoder, resolution } from "../../src/ratchetTree.js"
 import { hexToBytes } from "@noble/ciphers/utils.js"
@@ -9,10 +10,13 @@ import { verifyParentHashes } from "../../src/parentHash.js"
 import { nodeTypes } from "../../src/nodeType.js"
 import { defaultCryptoProvider } from "../../src/index.js"
 
-test.concurrent.each(json.map((x, index) => [index, x]))(`tree-validation test vectors %i`, async (_index, x) => {
-  const impl = await defaultCryptoProvider.getCiphersuiteImpl(x.cipher_suite)
-  await treeOperationsTest(x, impl)
-})
+test.concurrent.for(json.map((x, index) => [index, x] as const))(
+  `tree-validation test vectors %i`,
+  async ([_index, x], { expect }) => {
+    const impl = await defaultCryptoProvider.getCiphersuiteImpl(x.cipher_suite)
+    await treeOperationsTest(x, impl, expect)
+  },
+)
 
 type TreeValidationData = {
   tree: string
@@ -21,7 +25,7 @@ type TreeValidationData = {
   resolutions: number[][]
 }
 
-async function treeOperationsTest(data: TreeValidationData, impl: CiphersuiteImpl) {
+async function treeOperationsTest(data: TreeValidationData, impl: CiphersuiteImpl, expect: ExpectStatic) {
   const tree = ratchetTreeDecoder(hexToBytes(data.tree), 0)
 
   if (tree === undefined) throw new Error("could not decode tree")

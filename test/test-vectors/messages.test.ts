@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import json from "../../test_vectors/messages.json"
 
 import { hexToBytes } from "@noble/ciphers/utils.js"
@@ -26,9 +27,12 @@ import { ratchetTreeDecoder, ratchetTreeEncoder } from "../../src/ratchetTree.js
 import { groupSecretsDecoder, groupSecretsEncoder } from "../../src/groupSecrets.js"
 import { wireformats } from "../../src/wireformat.js"
 
-test.concurrent.each(json.map((x, index) => [index, x]))(`messages test vectors %i`, (_index, x) => {
-  codecRoundtrip(x)
-})
+test.concurrent.for(json.map((x, index) => [index, x] as const))(
+  `messages test vectors %i`,
+  ([_index, x], { expect }) => {
+    codecRoundtrip(x, expect)
+  },
+)
 
 type Messages = {
   mls_welcome: string
@@ -50,27 +54,27 @@ type Messages = {
   private_message: string
 }
 
-function codecRoundtrip(msgs: Messages) {
-  welcome(msgs.mls_welcome)
-  groupInfo(msgs.mls_group_info)
-  keyPackage(msgs.mls_key_package)
-  ratchetTree(msgs.ratchet_tree)
-  groupSecrets(msgs.group_secrets)
-  addProposal(msgs.add_proposal)
-  updateProposal(msgs.update_proposal)
-  removeProposal(msgs.remove_proposal)
-  pskProposal(msgs.pre_shared_key_proposal)
-  reinitProposal(msgs.re_init_proposal)
-  externalInitProposal(msgs.external_init_proposal)
-  groupContextExtension(msgs.group_context_extensions_proposal)
-  commit(msgs.commit)
-  publicMessageApplication(msgs.public_message_application)
-  publicMessageCommit(msgs.public_message_commit)
-  publicMessageProposal(msgs.public_message_proposal)
-  privateMessage(msgs.private_message)
+function codecRoundtrip(msgs: Messages, expect: ExpectStatic) {
+  welcome(msgs.mls_welcome, expect)
+  groupInfo(msgs.mls_group_info, expect)
+  keyPackage(msgs.mls_key_package, expect)
+  ratchetTree(msgs.ratchet_tree, expect)
+  groupSecrets(msgs.group_secrets, expect)
+  addProposal(msgs.add_proposal, expect)
+  updateProposal(msgs.update_proposal, expect)
+  removeProposal(msgs.remove_proposal, expect)
+  pskProposal(msgs.pre_shared_key_proposal, expect)
+  reinitProposal(msgs.re_init_proposal, expect)
+  externalInitProposal(msgs.external_init_proposal, expect)
+  groupContextExtension(msgs.group_context_extensions_proposal, expect)
+  commit(msgs.commit, expect)
+  publicMessageApplication(msgs.public_message_application, expect)
+  publicMessageCommit(msgs.public_message_commit, expect)
+  publicMessageProposal(msgs.public_message_proposal, expect)
+  privateMessage(msgs.private_message, expect)
 }
 
-function welcome(s: string) {
+function welcome(s: string, expect: ExpectStatic) {
   const inputBytes = hexToBytes(s)
   const mlsWelcome = mlsMessageDecoder(inputBytes, 0)
 
@@ -82,7 +86,7 @@ function welcome(s: string) {
   }
 }
 
-function privateMessage(s: string) {
+function privateMessage(s: string, expect: ExpectStatic) {
   const inputBytes = hexToBytes(s)
   const p = mlsMessageDecoder(inputBytes, 0)
 
@@ -94,7 +98,7 @@ function privateMessage(s: string) {
   }
 }
 
-function groupInfo(s: string) {
+function groupInfo(s: string, expect: ExpectStatic) {
   const inputBytes = hexToBytes(s)
   const gi = mlsMessageDecoder(inputBytes, 0)
 
@@ -106,7 +110,7 @@ function groupInfo(s: string) {
   }
 }
 
-function keyPackage(s: string) {
+function keyPackage(s: string, expect: ExpectStatic) {
   const inputBytes = hexToBytes(s)
   const kp = mlsMessageDecoder(inputBytes, 0)
 
@@ -118,7 +122,7 @@ function keyPackage(s: string) {
   }
 }
 
-function publicMessageApplication(s: string) {
+function publicMessageApplication(s: string, expect: ExpectStatic) {
   const inputBytes = hexToBytes(s)
   const p = mlsMessageDecoder(inputBytes, 0)
 
@@ -131,7 +135,7 @@ function publicMessageApplication(s: string) {
   }
 }
 
-function publicMessageProposal(s: string) {
+function publicMessageProposal(s: string, expect: ExpectStatic) {
   const inputBytes = hexToBytes(s)
   const p = mlsMessageDecoder(inputBytes, 0)
 
@@ -144,7 +148,7 @@ function publicMessageProposal(s: string) {
   }
 }
 
-function publicMessageCommit(s: string) {
+function publicMessageCommit(s: string, expect: ExpectStatic) {
   const inputBytes = hexToBytes(s)
   const p = mlsMessageDecoder(inputBytes, 0)
 
@@ -173,8 +177,8 @@ const groupContextExtension = createTest(
   "group_context_extensions_proposal",
 )
 
-function createTest<T>(enc: Encoder<T>, dec: Decoder<T>, typeName: string): (s: string) => void {
-  return (s) => {
+function createTest<T>(enc: Encoder<T>, dec: Decoder<T>, typeName: string): (s: string, expect: ExpectStatic) => void {
+  return (s, expect) => {
     const inputBytes = hexToBytes(s)
     const decoded = dec(inputBytes, 0)
 

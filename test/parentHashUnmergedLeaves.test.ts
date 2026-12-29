@@ -30,9 +30,9 @@ const hasUnmergedLeaves = (tree: RatchetTree) =>
   tree.some((n) => n?.nodeType === nodeTypes.parent && n.parent.unmergedLeaves.length > 0)
 
 describe("treeHashWithoutLeaves", () => {
-  test.concurrent.each(vectors)(
+  test.concurrent.for(vectors)(
     "matches the tree hash of a copy without those leaves (tree-validation vector %i)",
-    async (_index, { cipherSuite, tree }) => {
+    async ([_index, { cipherSuite, tree }], { expect }) => {
       const impl = await defaultCryptoProvider.getCiphersuiteImpl(cipherSuite)
       const leaves = tree.flatMap((n, i) => (i % 2 === 0 && n !== undefined ? [toLeafIndex(i / 2)] : []))
       const unmerged = tree.flatMap((n) =>
@@ -66,9 +66,9 @@ describe("verifyParentHashes with unmerged leaves", () => {
     expect(withUnmerged.length).toBeGreaterThan(0)
   })
 
-  test.concurrent.each(withUnmerged)(
+  test.concurrent.for(withUnmerged)(
     "rejects a modified parent_hash or encryption_key (tree-validation vector %i)",
-    async (_index, { cipherSuite, tree }) => {
+    async ([_index, { cipherSuite, tree }], { expect }) => {
       const impl = await defaultCryptoProvider.getCiphersuiteImpl(cipherSuite)
       expect(await verifyParentHashes(tree, impl.hash, [])).toBe(true)
 
@@ -204,21 +204,24 @@ describe("validateRatchetTree leaf node signatures", () => {
     return { state, tree }
   }
 
-  test.concurrent.each([0, 3, 7, 16, 31])("rejects a tree whose leaf %i has a bad signature", async (leaf) => {
-    const impl = await getCiphersuiteImpl(cipherSuiteName)
-    const { state, tree } = await treeWithBadSignature(impl, leaf)
+  test.concurrent.for([0, 3, 7, 16, 31])(
+    "rejects a tree whose leaf %i has a bad signature",
+    async (leaf, { expect }) => {
+      const impl = await getCiphersuiteImpl(cipherSuiteName)
+      const { state, tree } = await treeWithBadSignature(impl, leaf)
 
-    const error = await validateRatchetTree(
-      tree,
-      state.groupContext,
-      defaultLifetimeConfig,
-      unsafeTestingAuthenticationService,
-      await treeHashRoot(tree, impl.hash),
-      impl,
-    )
+      const error = await validateRatchetTree(
+        tree,
+        state.groupContext,
+        defaultLifetimeConfig,
+        unsafeTestingAuthenticationService,
+        await treeHashRoot(tree, impl.hash),
+        impl,
+      )
 
-    expect(error).toEqual(new CryptoVerificationError("Could not verify leaf node signature"))
-  })
+      expect(error).toEqual(new CryptoVerificationError("Could not verify leaf node signature"))
+    },
+  )
 
   test("accepts the same tree without the change", async () => {
     const impl = await getCiphersuiteImpl(cipherSuiteName)

@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { createGroupInfoWithExternalPub } from "../../src/createCommit.js"
 import { Credential } from "../../src/credential.js"
@@ -17,11 +18,11 @@ import { wireformats } from "../../src/wireformat.js"
 import { unsafeTestingAuthenticationService } from "../../src/authenticationService.js"
 import { createCommitEnsureNoMutation, processMessageEnsureNoMutation } from "./common.js"
 
-test.concurrent.each(Object.keys(ciphersuites))(`External Proposal %s`, async (cs) => {
-  await externalProposalTest(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))(`External Proposal %s`, async (cs, { expect }) => {
+  await externalProposalTest(cs as CiphersuiteName, expect)
 })
 
-async function externalProposalTest(cipherSuite: CiphersuiteName) {
+async function externalProposalTest(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -168,5 +169,5 @@ async function externalProposalTest(cipherSuite: CiphersuiteName) {
 
   expect(bobGroup.groupActiveState.kind).toBe("removedFromGroup")
 
-  await checkHpkeKeysMatch(aliceGroup, impl)
+  await checkHpkeKeysMatch(aliceGroup, impl, expect)
 }

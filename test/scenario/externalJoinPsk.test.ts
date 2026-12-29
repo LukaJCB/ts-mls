@@ -75,7 +75,7 @@ async function setup(cipherSuite: CiphersuiteName, resync = false) {
   return { impl, context, aliceGroup, params }
 }
 
-test.concurrent.each(Object.keys(ciphersuites))("External join with multiple PSKs %s", async (cs) => {
+test.concurrent.for(Object.keys(ciphersuites))("External join with multiple PSKs %s", async (cs, { expect }) => {
   const { impl, aliceGroup, params } = await setup(cs as CiphersuiteName)
   const joined = await joinGroupExternal(params)
   const content = joined.commit.publicMessage.content
@@ -95,12 +95,12 @@ test.concurrent.each(Object.keys(ciphersuites))("External join with multiple PSK
     message: joined.commit,
   })
   expect(processed.newState.keySchedule).toStrictEqual(joined.newState.keySchedule)
-  await testEveryoneCanMessageEveryone([processed.newState, joined.newState], impl)
+  await testEveryoneCanMessageEveryone([processed.newState, joined.newState], impl, expect)
 })
 
-test.concurrent.each(Object.keys(ciphersuites))(
+test.concurrent.for(Object.keys(ciphersuites))(
   "External resync includes Remove and PSK proposals and agrees on the epoch",
-  async (cs) => {
+  async (cs, { expect }) => {
     const { impl, aliceGroup, params } = await setup(cs as CiphersuiteName, true)
     const joined = await joinGroupExternal(params)
     const content = joined.commit.publicMessage.content
@@ -121,13 +121,13 @@ test.concurrent.each(Object.keys(ciphersuites))(
       message: joined.commit,
     })
     expect(processed.newState.keySchedule).toStrictEqual(joined.newState.keySchedule)
-    await testEveryoneCanMessageEveryone([processed.newState, joined.newState], impl)
+    await testEveryoneCanMessageEveryone([processed.newState, joined.newState], impl, expect)
   },
 )
 
-test.concurrent.each(Object.keys(ciphersuites))(
+test.concurrent.for(Object.keys(ciphersuites))(
   "External join rejects a selected PSK missing from the joiner's context",
-  async (cs) => {
+  async (cs, { expect }) => {
     const { params } = await setup(cs as CiphersuiteName)
     const externalPsks = { ...params.context.externalPsks }
     delete externalPsks[bytesToBase64(params.psks[1]!.pskId)]
@@ -137,9 +137,9 @@ test.concurrent.each(Object.keys(ciphersuites))(
   },
 )
 
-test.concurrent.each(Object.keys(ciphersuites))(
+test.concurrent.for(Object.keys(ciphersuites))(
   "External PSK join is rejected by a member with a missing secret",
-  async (cs) => {
+  async (cs, { expect }) => {
     const { context, aliceGroup, params } = await setup(cs as CiphersuiteName)
     const joined = await joinGroupExternal(params)
     const externalPsks = { ...params.context.externalPsks }
@@ -155,9 +155,9 @@ test.concurrent.each(Object.keys(ciphersuites))(
   },
 )
 
-test.concurrent.each(Object.keys(ciphersuites))(
+test.concurrent.for(Object.keys(ciphersuites))(
   "External PSK join is rejected by a member with a wrong secret",
-  async (cs) => {
+  async (cs, { expect }) => {
     const { context, aliceGroup, params } = await setup(cs as CiphersuiteName)
     const joined = await joinGroupExternal(params)
     const externalPsks = { ...params.context.externalPsks }
@@ -173,16 +173,19 @@ test.concurrent.each(Object.keys(ciphersuites))(
   },
 )
 
-test.concurrent.each(Object.keys(ciphersuites))("External join rejects duplicate PSK IDs", async (cs) => {
+test.concurrent.for(Object.keys(ciphersuites))("External join rejects duplicate PSK IDs", async (cs, { expect }) => {
   const { params } = await setup(cs as CiphersuiteName)
   await expect(joinGroupExternal({ ...params, psks: [params.psks[0]!, { ...params.psks[0]! }] })).rejects.toThrow(
     new ValidationError("Commit cannot contain multiple PreSharedKey proposals that reference the same PreSharedKeyID"),
   )
 })
 
-test.concurrent.each(Object.keys(ciphersuites))("External join rejects a PSK nonce of the wrong length", async (cs) => {
-  const { params } = await setup(cs as CiphersuiteName)
-  await expect(
-    joinGroupExternal({ ...params, psks: [{ ...params.psks[0]!, pskNonce: new Uint8Array() }] }),
-  ).rejects.toThrow(new ValidationError("PSK nonce must have length KDF.Nh"))
-})
+test.concurrent.for(Object.keys(ciphersuites))(
+  "External join rejects a PSK nonce of the wrong length",
+  async (cs, { expect }) => {
+    const { params } = await setup(cs as CiphersuiteName)
+    await expect(
+      joinGroupExternal({ ...params, psks: [{ ...params.psks[0]!, pskNonce: new Uint8Array() }] }),
+    ).rejects.toThrow(new ValidationError("PSK nonce must have length KDF.Nh"))
+  },
+)

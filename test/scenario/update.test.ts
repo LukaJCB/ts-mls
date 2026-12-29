@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, getOwnLeafNode, joinGroup } from "../../src/clientState.js"
 import { Credential, credentialEquals } from "../../src/credential.js"
 import { defaultCredentialTypes } from "../../src/defaultCredentialType.js"
@@ -24,11 +25,11 @@ import { AuthenticationError } from "../../src/mlsError.js"
 import { capabilitiesEncoder } from "../../src/capabilities.js"
 import { varLenTypeEncoder } from "../../src/codec/variableLength.js"
 import { extensionEncoder } from "../../src/extension.js"
-test.concurrent.each(Object.keys(ciphersuites))(`Update %s`, async (cs) => {
-  await update(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))(`Update %s`, async (cs, { expect }) => {
+  await update(cs as CiphersuiteName, expect)
 })
 
-async function update(cipherSuite: CiphersuiteName) {
+async function update(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -226,7 +227,7 @@ async function update(cipherSuite: CiphersuiteName) {
 
   aliceGroup = aliceProcessCommitResult3.newState
 
-  await checkHpkeKeysMatch(aliceGroup, impl)
-  await checkHpkeKeysMatch(bobGroup, impl)
-  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl)
+  await checkHpkeKeysMatch(aliceGroup, impl, expect)
+  await checkHpkeKeysMatch(bobGroup, impl, expect)
+  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl, expect)
 }

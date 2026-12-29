@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { branchGroup, joinGroupFromBranch } from "../../src/resumption.js"
 import { Credential } from "../../src/credential.js"
@@ -18,13 +19,16 @@ import {
   testEveryoneCanMessageEveryone,
 } from "./common.js"
 
-test.concurrent.each(Object.keys(ciphersuites))(`branchGroup honours new options %s`, async (cs) => {
-  await branchOptionsTest(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))(`branchGroup honours new options %s`, async (cs, { expect }) => {
+  await branchOptionsTest(cs as CiphersuiteName, expect)
 })
 
-test.concurrent.each(Object.keys(ciphersuites))(`Self-resumption PSK in non-resumption commit %s`, async (cs) => {
-  await selfResumptionPskTest(cs as CiphersuiteName)
-})
+test.concurrent.for(Object.keys(ciphersuites))(
+  `Self-resumption PSK in non-resumption commit %s`,
+  async (cs, { expect }) => {
+    await selfResumptionPskTest(cs as CiphersuiteName, expect)
+  },
+)
 
 async function setupTwoMembers(cipherSuite: CiphersuiteName) {
   const impl = await getCiphersuiteImpl(cipherSuite)
@@ -69,7 +73,7 @@ async function setupTwoMembers(cipherSuite: CiphersuiteName) {
   return { impl, alice, aliceCredential, aliceGroup, bob, bobCredential, bobGroup }
 }
 
-async function branchOptionsTest(cipherSuite: CiphersuiteName) {
+async function branchOptionsTest(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const { impl, aliceCredential, aliceGroup, bobCredential, bobGroup } = await setupTwoMembers(cipherSuite)
 
   const aliceNewKeyPackage = await generateKeyPackage({ credential: aliceCredential, cipherSuite: impl })
@@ -111,10 +115,10 @@ async function branchOptionsTest(cipherSuite: CiphersuiteName) {
 
   expect(branchedBob.keySchedule.epochAuthenticator).toStrictEqual(branchCommit.newState.keySchedule.epochAuthenticator)
   expect(branchedBob.groupContext.extensions).toStrictEqual(extensions)
-  await testEveryoneCanMessageEveryone([branchCommit.newState, branchedBob], impl)
+  await testEveryoneCanMessageEveryone([branchCommit.newState, branchedBob], impl, expect)
 }
 
-async function selfResumptionPskTest(cipherSuite: CiphersuiteName) {
+async function selfResumptionPskTest(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const { impl, aliceGroup, bobGroup } = await setupTwoMembers(cipherSuite)
 
   // Reference the current group's own resumption PSK (epoch=current).

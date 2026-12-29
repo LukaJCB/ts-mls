@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, getOwnLeafNode, joinGroup } from "../../src/clientState.js"
 import { createGroupInfoWithExternalPubAndRatchetTree, joinGroupExternal } from "../../src/createCommit.js"
 import { Credential } from "../../src/credential.js"
@@ -17,13 +18,13 @@ import { defaultProposalTypes } from "../../src/defaultProposalType.js"
 import { unsafeTestingAuthenticationService } from "../../src/authenticationService.js"
 import { ValidationError } from "../../src/mlsError.js"
 
-test.concurrent.each(Object.keys(ciphersuites))(`External join Resync %s`, async (cs) => {
-  await externalJoinResyncTest(cs as CiphersuiteName)
-  await externalJoinResyncTestThrows(cs as CiphersuiteName)
-  await externalJoinResyncSingleMemberTest(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))(`External join Resync %s`, async (cs, { expect }) => {
+  await externalJoinResyncTest(cs as CiphersuiteName, expect)
+  await externalJoinResyncTestThrows(cs as CiphersuiteName, expect)
+  await externalJoinResyncSingleMemberTest(cs as CiphersuiteName, expect)
 })
 
-async function externalJoinResyncSingleMemberTest(cipherSuite: CiphersuiteName) {
+async function externalJoinResyncSingleMemberTest(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
   const context = { cipherSuite: impl, authService: unsafeTestingAuthenticationService }
   const aliceCredential: Credential = {
@@ -73,7 +74,7 @@ async function externalJoinResyncSingleMemberTest(cipherSuite: CiphersuiteName) 
       path: { nodes: [] },
     },
   })
-  await checkHpkeKeysMatch(resynced.newState, impl)
+  await checkHpkeKeysMatch(resynced.newState, impl, expect)
 
   const bob = await generateKeyPackage({
     cipherSuite: impl,
@@ -92,10 +93,10 @@ async function externalJoinResyncSingleMemberTest(cipherSuite: CiphersuiteName) 
     privateKeys: bob.privatePackage,
   })
   expect(bobGroup.keySchedule.epochAuthenticator).toStrictEqual(addedBob.newState.keySchedule.epochAuthenticator)
-  await testEveryoneCanMessageEveryone([addedBob.newState, bobGroup], impl)
+  await testEveryoneCanMessageEveryone([addedBob.newState, bobGroup], impl, expect)
 }
 
-async function externalJoinResyncTestThrows(cipherSuite: CiphersuiteName) {
+async function externalJoinResyncTestThrows(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -131,7 +132,7 @@ async function externalJoinResyncTestThrows(cipherSuite: CiphersuiteName) {
   ).rejects.toThrow(new ValidationError("External join with resync: no prior leaf matching the new KeyPackage"))
 }
 
-async function externalJoinResyncTest(cipherSuite: CiphersuiteName) {
+async function externalJoinResyncTest(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -260,8 +261,8 @@ async function externalJoinResyncTest(cipherSuite: CiphersuiteName) {
   expect(charlieGroup.keySchedule.epochAuthenticator).toStrictEqual(aliceGroup.keySchedule.epochAuthenticator)
   expect(charlieGroup.keySchedule.epochAuthenticator).toStrictEqual(bobGroup.keySchedule.epochAuthenticator)
 
-  await checkHpkeKeysMatch(aliceGroup, impl)
-  await checkHpkeKeysMatch(bobGroup, impl)
-  await checkHpkeKeysMatch(charlieGroup, impl)
-  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup, charlieGroup], impl)
+  await checkHpkeKeysMatch(aliceGroup, impl, expect)
+  await checkHpkeKeysMatch(bobGroup, impl, expect)
+  await checkHpkeKeysMatch(charlieGroup, impl, expect)
+  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup, charlieGroup], impl, expect)
 }

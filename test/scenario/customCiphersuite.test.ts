@@ -128,6 +128,6 @@ describe("Custom ciphersuites", () => {
 
     expect(charlieGroup.keySchedule.epochAuthenticator).toStrictEqual(aliceGroup.keySchedule.epochAuthenticator)
 
-    await testEveryoneCanMessageEveryone([aliceGroup, bobGroup, charlieGroup], customCiphersuiteImpl)
+    await testEveryoneCanMessageEveryone([aliceGroup, bobGroup, charlieGroup], customCiphersuiteImpl, expect)
   })
 })

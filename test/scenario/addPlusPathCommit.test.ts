@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { Credential } from "../../src/credential.js"
 import { defaultCredentialTypes } from "../../src/defaultCredentialType.js"
@@ -16,11 +17,11 @@ import {
 } from "./common.js"
 import { checkHpkeKeysMatch } from "../crypto/keyMatch.js"
 
-test.concurrent.each(Object.keys(ciphersuites))(`Add + path commit excludes new leaves %s`, async (cs) => {
-  await addPlusPathCommitTest(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))(`Add + path commit excludes new leaves %s`, async (cs, { expect }) => {
+  await addPlusPathCommitTest(cs as CiphersuiteName, expect)
 })
 
-async function addPlusPathCommitTest(cipherSuite: CiphersuiteName) {
+async function addPlusPathCommitTest(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -132,9 +133,9 @@ async function addPlusPathCommitTest(cipherSuite: CiphersuiteName) {
   expect(charlieGroup.keySchedule.epochAuthenticator).toStrictEqual(aliceGroup.keySchedule.epochAuthenticator)
   expect(daveGroup.keySchedule.epochAuthenticator).toStrictEqual(aliceGroup.keySchedule.epochAuthenticator)
 
-  await checkHpkeKeysMatch(aliceGroup, impl)
-  await checkHpkeKeysMatch(bobGroup, impl)
-  await checkHpkeKeysMatch(charlieGroup, impl)
-  await checkHpkeKeysMatch(daveGroup, impl)
-  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup, charlieGroup, daveGroup], impl)
+  await checkHpkeKeysMatch(aliceGroup, impl, expect)
+  await checkHpkeKeysMatch(bobGroup, impl, expect)
+  await checkHpkeKeysMatch(charlieGroup, impl, expect)
+  await checkHpkeKeysMatch(daveGroup, impl, expect)
+  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup, charlieGroup, daveGroup], impl, expect)
 }

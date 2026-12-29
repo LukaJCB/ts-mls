@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { CiphersuiteImpl } from "../../src/crypto/ciphersuite.js"
 import { hexToBytes } from "@noble/ciphers/utils.js"
 import json from "../../test_vectors/welcome.json"
@@ -9,10 +10,13 @@ import { PrivateKey } from "../../src/crypto/hpke.js"
 import { wireformats } from "../../src/wireformat.js"
 import { defaultCryptoProvider } from "../../src/index.js"
 
-test.concurrent.each(json.map((x, index) => [index, x]))(`welcome test vectors %i`, async (_index, x) => {
-  const impl = await defaultCryptoProvider.getCiphersuiteImpl(x.cipher_suite)
-  await testWelcome(x.init_priv, x.key_package, x.signer_pub, x.welcome, impl)
-})
+test.concurrent.for(json.map((x, index) => [index, x] as const))(
+  `welcome test vectors %i`,
+  async ([_index, x], { expect }) => {
+    const impl = await defaultCryptoProvider.getCiphersuiteImpl(x.cipher_suite)
+    await testWelcome(x.init_priv, x.key_package, x.signer_pub, x.welcome, impl, expect)
+  },
+)
 
 async function testWelcome(
   init_priv: string,
@@ -20,6 +24,7 @@ async function testWelcome(
   signer_pub: string,
   welcome: string,
   impl: CiphersuiteImpl,
+  expect: ExpectStatic,
 ) {
   const x = mlsMessageDecoder(hexToBytes(welcome), 0)
   if (x === undefined || x[0].wireformat !== wireformats.mls_welcome) throw new Error("Couldn't decode to welcome")

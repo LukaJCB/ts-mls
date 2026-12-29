@@ -1,20 +1,27 @@
+import type { ExpectStatic } from "vitest"
 import json from "../../test_vectors/tree-math.json"
 import { left, nodeWidth, parent, right, root, sibling, toNodeIndex } from "../../src/treemath.js"
 import { InternalError } from "../../src/mlsError.js"
 
-test.concurrent.each(json.map((x, index) => [index, x]))(`tree math test vectors %i`, (_index, x) => {
-  treemathTest(x)
-})
+test.concurrent.for(json.map((x, index) => [index, x] as const))(
+  `tree math test vectors %i`,
+  ([_index, x], { expect }) => {
+    treemathTest(x, expect)
+  },
+)
 
-function treemathTest(t: {
-  n_leaves: number
-  n_nodes: number
-  root: number
-  left: (number | null)[]
-  right: (number | null)[]
-  parent: (number | null)[]
-  sibling: (number | null)[]
-}) {
+function treemathTest(
+  t: {
+    n_leaves: number
+    n_nodes: number
+    root: number
+    left: (number | null)[]
+    right: (number | null)[]
+    parent: (number | null)[]
+    sibling: (number | null)[]
+  },
+  expect: ExpectStatic,
+) {
   //n_nodes is the number of nodes in the tree with n_leaves leaves
   expect(nodeWidth(t.n_leaves)).toBe(t.n_nodes)
   //root is the root node index of the tree

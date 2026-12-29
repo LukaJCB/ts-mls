@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { createCommit } from "../../src/createCommit.js"
 import { createApplicationMessage, createProposal } from "../../src/createMessage.js"
@@ -16,11 +17,14 @@ import { unsafeTestingAuthenticationService } from "../../src/authenticationServ
 import { defaultCapabilities } from "../../src/defaultCapabilities.js"
 import { createCommitEnsureNoMutation, processMessageEnsureNoMutation } from "./common.js"
 
-test.concurrent.each(Object.keys(ciphersuites))("authenticatedData verified for app/proposal/commit %s", async (cs) => {
-  await authenticatedDataScenario(cs as CiphersuiteName)
-})
+test.concurrent.for(Object.keys(ciphersuites))(
+  "authenticatedData verified for app/proposal/commit %s",
+  async (cs, { expect }) => {
+    await authenticatedDataScenario(cs as CiphersuiteName, expect)
+  },
+)
 
-async function authenticatedDataScenario(cipherSuite: CiphersuiteName) {
+async function authenticatedDataScenario(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
   const encoder = new TextEncoder()
 

@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { Credential } from "../../src/credential.js"
 import { defaultCredentialTypes } from "../../src/defaultCredentialType.js"
@@ -11,11 +12,11 @@ import { createCommitEnsureNoMutation, testEveryoneCanMessageEveryone } from "./
 import { defaultProposalTypes } from "../../src/defaultProposalType.js"
 import { unsafeTestingAuthenticationService } from "../../src/authenticationService.js"
 
-test.concurrent.each(Object.keys(ciphersuites))(`RatchetTree extension %s`, async (cs) => {
-  await ratchetTreeExtension(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))(`RatchetTree extension %s`, async (cs, { expect }) => {
+  await ratchetTreeExtension(cs as CiphersuiteName, expect)
 })
 
-async function ratchetTreeExtension(cipherSuite: CiphersuiteName) {
+async function ratchetTreeExtension(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -104,8 +105,8 @@ async function ratchetTreeExtension(cipherSuite: CiphersuiteName) {
 
   expect(charlieGroup.keySchedule.epochAuthenticator).toStrictEqual(aliceGroup.keySchedule.epochAuthenticator)
 
-  await checkHpkeKeysMatch(aliceGroup, impl)
-  await checkHpkeKeysMatch(bobGroup, impl)
-  await checkHpkeKeysMatch(charlieGroup, impl)
-  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup, charlieGroup], impl)
+  await checkHpkeKeysMatch(aliceGroup, impl, expect)
+  await checkHpkeKeysMatch(bobGroup, impl, expect)
+  await checkHpkeKeysMatch(charlieGroup, impl, expect)
+  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup, charlieGroup], impl, expect)
 }

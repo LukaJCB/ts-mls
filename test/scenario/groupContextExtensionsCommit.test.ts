@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { Credential } from "../../src/credential.js"
 import { defaultCredentialTypes } from "../../src/defaultCredentialType.js"
@@ -19,32 +20,35 @@ import { checkHpkeKeysMatch } from "../crypto/keyMatch.js"
 import { createProposal } from "../../src/createMessage.js"
 import { acceptAll } from "../../src/incomingMessageAction.js"
 
-test.concurrent.each(Object.keys(ciphersuites))(`Commit with GroupContextExtensions proposal %s`, async (cs) => {
-  await groupContextExtensionsCommitTest(cs as CiphersuiteName)
-})
+test.concurrent.for(Object.keys(ciphersuites))(
+  `Commit with GroupContextExtensions proposal %s`,
+  async (cs, { expect }) => {
+    await groupContextExtensionsCommitTest(cs as CiphersuiteName, expect)
+  },
+)
 
-test.concurrent.each(Object.keys(ciphersuites))(
+test.concurrent.for(Object.keys(ciphersuites))(
   `Commit with empty GroupContextExtensions proposal clears extensions %s`,
-  async (cs) => {
-    await emptyGroupContextExtensionsCommitTest(cs as CiphersuiteName)
+  async (cs, { expect }) => {
+    await emptyGroupContextExtensionsCommitTest(cs as CiphersuiteName, expect)
   },
 )
 
-test.concurrent.each(Object.keys(ciphersuites))(
+test.concurrent.for(Object.keys(ciphersuites))(
   `Commit with GroupContextExtensions and Remove proposal %s`,
-  async (cs) => {
-    await groupContextExtensionsWithRemoveCommitTest(cs as CiphersuiteName)
+  async (cs, { expect }) => {
+    await groupContextExtensionsWithRemoveCommitTest(cs as CiphersuiteName, expect)
   },
 )
 
-test.concurrent.each(Object.keys(ciphersuites))(
+test.concurrent.for(Object.keys(ciphersuites))(
   `Commit with GroupContextExtensions and Remove proposal by reference %s`,
-  async (cs) => {
-    await groupContextExtensionsWithRemoveByReferenceCommitTest(cs as CiphersuiteName)
+  async (cs, { expect }) => {
+    await groupContextExtensionsWithRemoveByReferenceCommitTest(cs as CiphersuiteName, expect)
   },
 )
 
-async function groupContextExtensionsCommitTest(cipherSuite: CiphersuiteName) {
+async function groupContextExtensionsCommitTest(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -155,13 +159,13 @@ async function groupContextExtensionsCommitTest(cipherSuite: CiphersuiteName) {
     charlieGroup.groupContext.extensions.some((e) => e.extensionType === defaultExtensionTypes.external_senders),
   ).toBe(true)
 
-  await checkHpkeKeysMatch(aliceGroup, impl)
-  await checkHpkeKeysMatch(bobGroup, impl)
-  await checkHpkeKeysMatch(charlieGroup, impl)
-  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup, charlieGroup], impl)
+  await checkHpkeKeysMatch(aliceGroup, impl, expect)
+  await checkHpkeKeysMatch(bobGroup, impl, expect)
+  await checkHpkeKeysMatch(charlieGroup, impl, expect)
+  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup, charlieGroup], impl, expect)
 }
 
-async function emptyGroupContextExtensionsCommitTest(cipherSuite: CiphersuiteName) {
+async function emptyGroupContextExtensionsCommitTest(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -265,12 +269,12 @@ async function emptyGroupContextExtensionsCommitTest(cipherSuite: CiphersuiteNam
   expect(bobGroup.groupContext.extensions).toStrictEqual([])
   expect(bobGroup.keySchedule.epochAuthenticator).toStrictEqual(aliceGroup.keySchedule.epochAuthenticator)
 
-  await checkHpkeKeysMatch(aliceGroup, impl)
-  await checkHpkeKeysMatch(bobGroup, impl)
-  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl)
+  await checkHpkeKeysMatch(aliceGroup, impl, expect)
+  await checkHpkeKeysMatch(bobGroup, impl, expect)
+  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl, expect)
 }
 
-async function groupContextExtensionsWithRemoveCommitTest(cipherSuite: CiphersuiteName) {
+async function groupContextExtensionsWithRemoveCommitTest(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -385,13 +389,16 @@ async function groupContextExtensionsWithRemoveCommitTest(cipherSuite: Ciphersui
     charlieGroup.groupContext.extensions.some((e) => e.extensionType === defaultExtensionTypes.external_senders),
   ).toBe(true)
 
-  await cannotMessageAnymore(bobGroup, impl)
-  await checkHpkeKeysMatch(aliceGroup, impl)
-  await checkHpkeKeysMatch(charlieGroup, impl)
-  await testEveryoneCanMessageEveryone([aliceGroup, charlieGroup], impl)
+  await cannotMessageAnymore(bobGroup, impl, expect)
+  await checkHpkeKeysMatch(aliceGroup, impl, expect)
+  await checkHpkeKeysMatch(charlieGroup, impl, expect)
+  await testEveryoneCanMessageEveryone([aliceGroup, charlieGroup], impl, expect)
 }
 
-async function groupContextExtensionsWithRemoveByReferenceCommitTest(cipherSuite: CiphersuiteName) {
+async function groupContextExtensionsWithRemoveByReferenceCommitTest(
+  cipherSuite: CiphersuiteName,
+  expect: ExpectStatic,
+) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -532,8 +539,8 @@ async function groupContextExtensionsWithRemoveByReferenceCommitTest(cipherSuite
     true,
   )
 
-  await cannotMessageAnymore(charlieGroup, impl)
-  await checkHpkeKeysMatch(aliceGroup, impl)
-  await checkHpkeKeysMatch(bobGroup, impl)
-  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl)
+  await cannotMessageAnymore(charlieGroup, impl, expect)
+  await checkHpkeKeysMatch(aliceGroup, impl, expect)
+  await checkHpkeKeysMatch(bobGroup, impl, expect)
+  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl, expect)
 }

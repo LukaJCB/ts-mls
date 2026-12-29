@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { CiphersuiteImpl } from "../../src/crypto/ciphersuite.js"
 import { groupContextEncoder, GroupContext } from "../../src/groupContext.js"
 import { hexToBytes } from "@noble/ciphers/utils.js"
@@ -8,11 +9,14 @@ import { encode } from "../../src/codec/tlsEncoder.js"
 import { initializeEpoch, mlsExporter } from "../../src/keySchedule.js"
 import { defaultCryptoProvider } from "../../src/index.js"
 
-test.concurrent.each(json.map((x, index) => [index, x]))(`key-schedule test vectors %i`, async (_index, x) => {
-  const cipherSuite = x.cipher_suite
-  const impl = await defaultCryptoProvider.getCiphersuiteImpl(cipherSuite)
-  await testKeySchedule(x.group_id, x.initial_init_secret, x.epochs, cipherSuite, impl)
-})
+test.concurrent.for(json.map((x, index) => [index, x] as const))(
+  `key-schedule test vectors %i`,
+  async ([_index, x], { expect }) => {
+    const cipherSuite = x.cipher_suite
+    const impl = await defaultCryptoProvider.getCiphersuiteImpl(cipherSuite)
+    await testKeySchedule(x.group_id, x.initial_init_secret, x.epochs, cipherSuite, impl, expect)
+  },
+)
 
 async function testKeySchedule(
   group_id: string,
@@ -20,6 +24,7 @@ async function testKeySchedule(
   epochs: Epoch[],
   cipher_suite: number,
   impl: CiphersuiteImpl,
+  expect: ExpectStatic,
 ) {
   await epochs.reduce<Promise<Uint8Array>>(
     async (prevInitSecret, epoch, index) => {

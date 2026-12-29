@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { ClientState } from "../../src/clientState.js"
 import { createApplicationMessage } from "../../src/createMessage.js"
 import { processMessage, ProcessMessageResult } from "../../src/processMessages.js"
@@ -12,6 +13,7 @@ import { fastEqual } from "../../src/util/byteArray.js"
 export async function testEveryoneCanMessageEveryone(
   clients: ClientState[],
   impl: CiphersuiteImpl,
+  expect: ExpectStatic,
 ): Promise<{ updatedGroups: ClientState[] }> {
   const encoder = new TextEncoder()
   const updatedGroups = [...clients]
@@ -57,7 +59,11 @@ export async function testEveryoneCanMessageEveryone(
   return { updatedGroups }
 }
 
-export async function cannotMessageAnymore(state: ClientState, impl: CiphersuiteImpl): Promise<void> {
+export async function cannotMessageAnymore(
+  state: ClientState,
+  impl: CiphersuiteImpl,
+  expect: ExpectStatic,
+): Promise<void> {
   await expect(
     createApplicationMessage({
       context: { cipherSuite: impl, authService: unsafeTestingAuthenticationService },

@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { createApplicationMessage } from "../../src/createMessage.js"
 import { Credential } from "../../src/credential.js"
@@ -15,11 +16,11 @@ import { protocolVersions } from "../../src/protocolVersion.js"
 import { wireformats } from "../../src/wireformat.js"
 import { unsafeTestingAuthenticationService } from "../../src/authenticationService.js"
 import { createCommitEnsureNoMutation, processMessageEnsureNoMutation } from "./common.js"
-test.concurrent.each(Object.keys(ciphersuites))(`1:1 join %s`, async (cs) => {
-  await oneToOne(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))(`1:1 join %s`, async (cs, { expect }) => {
+  await oneToOne(cs as CiphersuiteName, expect)
 })
 
-async function oneToOne(cipherSuite: CiphersuiteName) {
+async function oneToOne(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -174,6 +175,6 @@ async function oneToOne(cipherSuite: CiphersuiteName) {
   expect(aliceProcessMessageResult.message).toStrictEqual(messageToAlice)
   expect(aliceProcessMessageResult.senderLeafIndex).toStrictEqual(1)
 
-  await checkHpkeKeysMatch(aliceGroup, impl)
-  await checkHpkeKeysMatch(bobGroup, impl)
+  await checkHpkeKeysMatch(aliceGroup, impl, expect)
+  await checkHpkeKeysMatch(bobGroup, impl, expect)
 }

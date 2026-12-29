@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { Credential } from "../../src/credential.js"
 import { CiphersuiteName, ciphersuites } from "../../src/crypto/ciphersuite.js"
@@ -17,11 +18,11 @@ import { defaultCredentialTypes } from "../../src/defaultCredentialType.js"
 import { defaultProposalTypes } from "../../src/defaultProposalType.js"
 import { wireformats } from "../../src/wireformat.js"
 
-test.concurrent.each(Object.keys(ciphersuites))(`Custom Proposals %s`, async (cs) => {
-  await customProposalTest(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))(`Custom Proposals %s`, async (cs, { expect }) => {
+  await customProposalTest(cs as CiphersuiteName, expect)
 })
 
-async function customProposalTest(cipherSuite: CiphersuiteName) {
+async function customProposalTest(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const customProposalType: number = 8
@@ -159,5 +160,5 @@ async function customProposalTest(cipherSuite: CiphersuiteName) {
 
   bobGroup = processCommitResult.newState
 
-  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl)
+  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl, expect)
 }

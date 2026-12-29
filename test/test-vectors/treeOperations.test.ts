@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { CiphersuiteImpl } from "../../src/crypto/ciphersuite.js"
 import {
   ratchetTreeDecoder,
@@ -16,10 +17,13 @@ import { treeHashRoot } from "../../src/treeHash.js"
 import { leafToNodeIndex, toLeafIndex } from "../../src/treemath.js"
 import { defaultCryptoProvider } from "../../src/index.js"
 
-test.concurrent.each(json.map((x, index) => [index, x]))(`tree-operations test vectors %i`, async (_index, x) => {
-  const impl = await defaultCryptoProvider.getCiphersuiteImpl(x.cipher_suite)
-  await treeOperationsTest(x, impl)
-})
+test.concurrent.for(json.map((x, index) => [index, x] as const))(
+  `tree-operations test vectors %i`,
+  async ([_index, x], { expect }) => {
+    const impl = await defaultCryptoProvider.getCiphersuiteImpl(x.cipher_suite)
+    await treeOperationsTest(x, impl, expect)
+  },
+)
 
 type TreeOperationData = {
   proposal: string
@@ -30,7 +34,7 @@ type TreeOperationData = {
   tree_hash_before: string
 }
 
-async function treeOperationsTest(data: TreeOperationData, impl: CiphersuiteImpl) {
+async function treeOperationsTest(data: TreeOperationData, impl: CiphersuiteImpl, expect: ExpectStatic) {
   const tree = ratchetTreeDecoder(hexToBytes(data.tree_before), 0)
 
   if (tree === undefined) throw new Error("could not decode tree")

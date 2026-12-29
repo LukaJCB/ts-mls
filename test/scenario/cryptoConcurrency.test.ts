@@ -59,7 +59,7 @@ test.each([1, 3])("all recipients join from the same Welcome (limit: %i)", async
     expect(joined.keySchedule.epochAuthenticator).toStrictEqual(added.newState.keySchedule.epochAuthenticator)
     states.push(joined)
   }
-  await testEveryoneCanMessageEveryone(states, group.impl)
+  await testEveryoneCanMessageEveryone(states, group.impl, expect)
 })
 
 test.each([1, 3])("members apply an update and can message each other (limit: %i)", async (limit) => {
@@ -77,7 +77,7 @@ test.each([1, 3])("members apply an update and can message each other (limit: %i
   expect(processed.newState.keySchedule.epochAuthenticator).toStrictEqual(
     update.newState.keySchedule.epochAuthenticator,
   )
-  await testEveryoneCanMessageEveryone([update.newState, processed.newState], group.impl)
+  await testEveryoneCanMessageEveryone([update.newState, processed.newState], group.impl, expect)
 })
 
 test.each([1, 3])("an external member joins and can exchange messages (limit: %i)", async (limit) => {
@@ -99,7 +99,7 @@ test.each([1, 3])("an external member joins and can exchange messages (limit: %i
   expect(processed.newState.keySchedule.epochAuthenticator).toStrictEqual(
     joined.newState.keySchedule.epochAuthenticator,
   )
-  await testEveryoneCanMessageEveryone([joined.newState, processed.newState], group.impl)
+  await testEveryoneCanMessageEveryone([joined.newState, processed.newState], group.impl, expect)
 })
 
 test("update-path encryption respects one limit across all path levels", async () => {

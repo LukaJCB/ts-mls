@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { Credential } from "../../src/credential.js"
 import { defaultCredentialTypes } from "../../src/defaultCredentialType.js"
@@ -13,11 +14,11 @@ import { defaultProposalTypes } from "../../src/defaultProposalType.js"
 import { pskTypes } from "../../src/presharedkey.js"
 import { unsafeTestingAuthenticationService } from "../../src/authenticationService.js"
 
-test.concurrent.each(Object.keys(ciphersuites))(`External PSK Join %s`, async (cs) => {
-  await externalPskJoin(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))(`External PSK Join %s`, async (cs, { expect }) => {
+  await externalPskJoin(cs as CiphersuiteName, expect)
 })
 
-async function externalPskJoin(cipherSuite: CiphersuiteName) {
+async function externalPskJoin(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -98,7 +99,7 @@ async function externalPskJoin(cipherSuite: CiphersuiteName) {
     ratchetTree: aliceGroup.ratchetTree,
   })
 
-  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl)
-  await checkHpkeKeysMatch(aliceGroup, impl)
-  await checkHpkeKeysMatch(bobGroup, impl)
+  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl, expect)
+  await checkHpkeKeysMatch(aliceGroup, impl, expect)
+  await checkHpkeKeysMatch(bobGroup, impl, expect)
 }

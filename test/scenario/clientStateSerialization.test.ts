@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import {
   CiphersuiteName,
   ciphersuites,
@@ -16,11 +17,14 @@ import {
 } from "../../src/index.js"
 import { createCommitEnsureNoMutation } from "./common.js"
 
-test.concurrent.each(Object.keys(ciphersuites))("ClientState Binary serialization round-trip %s", async (cs) => {
-  await clientStateBinarySerializationTest(cs as CiphersuiteName)
-})
+test.concurrent.for(Object.keys(ciphersuites))(
+  "ClientState Binary serialization round-trip %s",
+  async (cs, { expect }) => {
+    await clientStateBinarySerializationTest(cs as CiphersuiteName, expect)
+  },
+)
 
-async function clientStateBinarySerializationTest(cipherSuite: CiphersuiteName) {
+async function clientStateBinarySerializationTest(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
