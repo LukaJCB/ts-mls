@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { AuthenticationService, unsafeTestingAuthenticationService } from "../../src/authenticationService.js"
 import { clientStateEncoder, createGroup, joinGroup } from "../../src/clientState.js"
 import { encode } from "../../src/codec/tlsEncoder.js"
@@ -24,7 +25,7 @@ const identityAuthService: AuthenticationService = {
   },
 }
 
-async function setupBranch(invalid: "outsider" | "cipher suite" | "aliases" | "valid") {
+async function setupBranch(invalid: "outsider" | "cipher suite" | "aliases" | "valid", expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519")
   const context = { cipherSuite: impl, authService: unsafeTestingAuthenticationService }
   const makeKeyPackage = (identity: string, cipherSuite: CiphersuiteImpl = impl) =>
@@ -104,18 +105,18 @@ async function setupBranch(invalid: "outsider" | "cipher suite" | "aliases" | "v
   }
 }
 
-test.concurrent.each([
+test.concurrent.for([
   { invalid: "outsider", error: "Branch contains a member not present in the original group" },
   { invalid: "cipher suite", error: "Ciphersuite mismatch" },
-] as const)("Branch join rejects an invalid $invalid in a Welcome", async ({ invalid, error }) => {
-  const { params } = await setupBranch(invalid)
+] as const)("Branch join rejects an invalid $invalid in a Welcome", async ({ invalid, error }, { expect }) => {
+  const { params } = await setupBranch(invalid, expect)
   const before = encode(clientStateEncoder, params.oldState)
   await expect(joinGroupFromBranch(params).then(() => undefined)).rejects.toThrow(new ValidationError(error))
   expect(encode(clientStateEncoder, params.oldState)).toStrictEqual(before)
 })
 
 test("Branch join supports application-defined credential equivalence", async () => {
-  const { params, newState } = await setupBranch("aliases")
+  const { params, newState } = await setupBranch("aliases", expect)
   await expect(joinGroupFromBranch(params).then(() => undefined)).rejects.toThrow(
     new ValidationError("Branch contains a member not present in the original group"),
   )
@@ -164,10 +165,10 @@ test("Branch join supports application-defined credential equivalence", async ()
   }
 })
 
-test.concurrent.each([1, 2])(
+test.concurrent.for([1, 2])(
   "Branch join batches unchanged credentials with their original keys, batchSize=%s",
-  async (batchSize) => {
-    const { params, newState } = await setupBranch("valid")
+  async (batchSize, { expect }) => {
+    const { params, newState } = await setupBranch("valid", expect)
     const validateCredentialBatch = vi.fn<AuthenticationService["validateCredentialBatch"]>((batches) =>
       identityAuthService.validateCredentialBatch(batches),
     )
@@ -202,7 +203,7 @@ test.concurrent.each([1, 2])(
 )
 
 test("Branch join respects an authentication-service rejection even when credentials are unchanged", async () => {
-  const { params } = await setupBranch("valid")
+  const { params } = await setupBranch("valid", expect)
   const authService: AuthenticationService = {
     batchSize: 2,
     async validateCredentialBatch(batches) {

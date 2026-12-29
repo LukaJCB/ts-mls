@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, getGroupMembers, joinGroup } from "../../src/clientState.js"
 import { Credential } from "../../src/credential.js"
 import { defaultCredentialTypes } from "../../src/defaultCredentialType.js"
@@ -19,18 +20,18 @@ import { wireformats } from "../../src/wireformat.js"
 import { unsafeTestingAuthenticationService } from "../../src/authenticationService.js"
 import { constantTimeEqual } from "../../src/util/constantTimeCompare.js"
 
-test.concurrent.each(Object.keys(ciphersuites))(`Remove %s`, async (cs) => {
-  await remove(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))(`Remove %s`, async (cs, { expect }) => {
+  await remove(cs as CiphersuiteName, expect)
 })
 
-test.concurrent.each(Object.keys(ciphersuites).flatMap((cs) => [0, 1].map((removed) => [cs, removed] as const)))(
+test.concurrent.for(Object.keys(ciphersuites).flatMap((cs) => [0, 1].map((removed) => [cs, removed] as const)))(
   "Remove to singleton %s (leaf %i)",
-  async (cs, removed) => {
-    await removeToSingleton(cs as CiphersuiteName, removed)
+  async ([cs, removed], { expect }) => {
+    await removeToSingleton(cs as CiphersuiteName, removed, expect)
   },
 )
 
-async function removeToSingleton(cipherSuite: CiphersuiteName, removed: number) {
+async function removeToSingleton(cipherSuite: CiphersuiteName, removed: number, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
   const context = { cipherSuite: impl, authService: unsafeTestingAuthenticationService }
   const [alice, bob] = await Promise.all(
@@ -140,8 +141,8 @@ test("recognizes removal when an Add in the same commit reuses the removed membe
 
   const removedBob = await processMessageEnsureNoMutation({ context, state: bobGroup, message: replacedBob.commit })
   expect(removedBob.newState.groupActiveState).toStrictEqual({ kind: "removedFromGroup" })
-  await cannotMessageAnymore(removedBob.newState, impl)
-  await testEveryoneCanMessageEveryone([replacedBob.newState, charlieGroup], impl)
+  await cannotMessageAnymore(removedBob.newState, impl, expect)
+  await testEveryoneCanMessageEveryone([replacedBob.newState, charlieGroup], impl, expect)
 })
 
 test("removes the left subtree while preserving communication in the right subtree", async () => {
@@ -200,10 +201,10 @@ test("removes the left subtree while preserving communication in the right subtr
   expect(received.newState.keySchedule.epochAuthenticator).toStrictEqual(
     removed.newState.keySchedule.epochAuthenticator,
   )
-  await testEveryoneCanMessageEveryone([removed.newState, received.newState], impl)
+  await testEveryoneCanMessageEveryone([removed.newState, received.newState], impl, expect)
 })
 
-async function remove(cipherSuite: CiphersuiteName) {
+async function remove(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -350,9 +351,9 @@ async function remove(cipherSuite: CiphersuiteName) {
     }),
   ).rejects.toThrow(UsageError)
 
-  await cannotMessageAnymore(bobGroup, impl)
+  await cannotMessageAnymore(bobGroup, impl, expect)
 
-  await checkHpkeKeysMatch(aliceGroup, impl)
-  await checkHpkeKeysMatch(charlieGroup, impl)
-  await testEveryoneCanMessageEveryone([aliceGroup, charlieGroup], impl)
+  await checkHpkeKeysMatch(aliceGroup, impl, expect)
+  await checkHpkeKeysMatch(charlieGroup, impl, expect)
+  await testEveryoneCanMessageEveryone([aliceGroup, charlieGroup], impl, expect)
 }

@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { ClientState } from "../../src/clientState.js"
 import { CiphersuiteImpl } from "../../src/crypto/ciphersuite.js"
 import { Hpke } from "../../src/crypto/hpke.js"
@@ -26,7 +27,11 @@ export async function signatureKeysMatch(
   return s.verify(publicKey, testMessage, signature)
 }
 
-export async function checkHpkeKeysMatch(group: ClientState, impl: CiphersuiteImpl): Promise<void> {
+export async function checkHpkeKeysMatch(
+  group: ClientState,
+  impl: CiphersuiteImpl,
+  expect: ExpectStatic,
+): Promise<void> {
   for (const [nodeIndex, privateKey] of Object.entries(group.privatePath.privateKeys)) {
     const pub = getHpkePublicKey(group.ratchetTree[Number(nodeIndex)]!)
     const x = await hpkeKeysMatch(pub, privateKey, impl.hpke)

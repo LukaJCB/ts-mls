@@ -34,7 +34,7 @@ const createCommit = (context: CommitContext, options?: CreateCommitOptions) => 
 describe("Proposal Validation", () => {
   const suites = Object.keys(ciphersuites)
 
-  test.concurrent.each(suites)("can't remove same leaf node twice %s", async (cs) => {
+  test.concurrent.for(suites)("can't remove same leaf node twice %s", async (cs, { expect }) => {
     const { impl, aliceGroup, bobGroup } = await setupThreeMembers(cs as CiphersuiteName)
 
     const removeBobProposal: ProposalRemove = {
@@ -57,7 +57,7 @@ describe("Proposal Validation", () => {
     )
   })
 
-  test.concurrent.each(suites)("can't add someone already in the group %s", async (cs) => {
+  test.concurrent.for(suites)("can't add someone already in the group %s", async (cs, { expect }) => {
     const { impl, aliceGroup, addBobProposal } = await setupThreeMembers(cs as CiphersuiteName)
 
     // Use fresh keys so this tests duplicate-client detection, not key uniqueness.
@@ -74,9 +74,9 @@ describe("Proposal Validation", () => {
     ).rejects.toThrow(new ValidationError("Commit cannot contain an Add proposal for someone already in the group"))
   })
 
-  test.concurrent.each(suites)(
+  test.concurrent.for(suites)(
     "can't add groupContextExtensions with requiredCapabilities that members don't support %s",
-    async (cs) => {
+    async (cs, { expect }) => {
       const { impl, aliceGroup } = await setupThreeMembers(cs as CiphersuiteName)
 
       const proposalRequiredCapabilities: Proposal = {
@@ -104,9 +104,9 @@ describe("Proposal Validation", () => {
     },
   )
 
-  test.concurrent.each(suites)(
+  test.concurrent.for(suites)(
     "can't add groupContextExtensions with requiredCapabilities that newly added member doesn't support %s",
-    async (cs) => {
+    async (cs, { expect }) => {
       const { impl, aliceGroup } = await setupThreeMembers(cs as CiphersuiteName)
 
       const dianaCredential: Credential = {
@@ -146,9 +146,9 @@ describe("Proposal Validation", () => {
     },
   )
 
-  test.concurrent.each(suites)(
+  test.concurrent.for(suites)(
     "can't add groupContextExtensions with external senders that can't be auth'd %s",
-    async (cs) => {
+    async (cs, { expect }) => {
       const { impl, aliceGroup } = await setupThreeMembers(cs as CiphersuiteName)
 
       const badCredential = {
@@ -196,7 +196,7 @@ describe("Proposal Validation", () => {
     },
   )
 
-  test.concurrent.each(suites)("can't add a member with invalid credentials %s", async (cs) => {
+  test.concurrent.for(suites)("can't add a member with invalid credentials %s", async (cs, { expect }) => {
     const { impl, aliceGroup } = await setupThreeMembers(cs as CiphersuiteName)
 
     const edwardCredential = {
@@ -232,7 +232,7 @@ describe("Proposal Validation", () => {
     ).rejects.toThrow(new ValidationError("Could not validate credential: error"))
   })
 
-  test.concurrent.each(suites)("can't add leafNode with unsupported credentialType %s", async (cs) => {
+  test.concurrent.for(suites)("can't add leafNode with unsupported credentialType %s", async (cs, { expect }) => {
     const { impl, aliceGroup } = await setupThreeMembers(cs as CiphersuiteName)
 
     const frankCredential: Credential = createCustomCredential(5, new Uint8Array([1, 2]))
@@ -254,7 +254,7 @@ describe("Proposal Validation", () => {
     ).rejects.toThrow(new ValidationError("LeafNode has credential that is not supported by member of the group"))
   })
 
-  test.concurrent.each(suites)("can't add leafNode with unsupported extension %s", async (cs) => {
+  test.concurrent.for(suites)("can't add leafNode with unsupported extension %s", async (cs, { expect }) => {
     const { impl, aliceGroup } = await setupThreeMembers(cs as CiphersuiteName)
 
     const georgeCredential: Credential = {
@@ -284,7 +284,7 @@ describe("Proposal Validation", () => {
     ).rejects.toThrow(new ValidationError("LeafNode contains extension not listed in capabilities"))
   })
 
-  test.concurrent.each(suites)("committer can't update themselves %s", async (cs) => {
+  test.concurrent.for(suites)("committer can't update themselves %s", async (cs, { expect }) => {
     const { impl, aliceGroup, alice } = await setupThreeMembers(cs as CiphersuiteName)
 
     const updatedLeafNode: LeafNode = {
@@ -310,7 +310,7 @@ describe("Proposal Validation", () => {
     ).rejects.toThrow(new ValidationError("Committer can't update themselves via proposal"))
   })
 
-  test.concurrent.each(suites)("committer can't remove themselves %s", async (cs) => {
+  test.concurrent.for(suites)("committer can't remove themselves %s", async (cs, { expect }) => {
     const { impl, aliceGroup } = await setupThreeMembers(cs as CiphersuiteName)
 
     const removeProposal: ProposalRemove = { proposalType: defaultProposalTypes.remove, remove: { removed: 0 } }
@@ -323,7 +323,7 @@ describe("Proposal Validation", () => {
     ).rejects.toThrow(new ValidationError("Commiter can't remove themselves via inline proposal"))
   })
 
-  test.concurrent.each(suites)("can't add the same keypackage twice %s", async (cs) => {
+  test.concurrent.for(suites)("can't add the same keypackage twice %s", async (cs, { expect }) => {
     const { impl, aliceGroup } = await setupThreeMembers(cs as CiphersuiteName)
 
     const hannahCredential: Credential = {
@@ -348,7 +348,7 @@ describe("Proposal Validation", () => {
     ).rejects.toThrow(new ValidationError("Duplicate HPKE public key"))
   })
 
-  test.concurrent.each(suites)("can't reference the same psk in multiple proposals %s", async (cs) => {
+  test.concurrent.for(suites)("can't reference the same psk in multiple proposals %s", async (cs, { expect }) => {
     const { impl, aliceGroup } = await setupThreeMembers(cs as CiphersuiteName)
 
     const pskId = new Uint8Array([1, 2, 3, 4])
@@ -369,7 +369,7 @@ describe("Proposal Validation", () => {
     )
   })
 
-  test.concurrent.each(suites)("can't use multiple group_context_extensions proposals %s", async (cs) => {
+  test.concurrent.for(suites)("can't use multiple group_context_extensions proposals %s", async (cs, { expect }) => {
     const { impl, aliceGroup } = await setupThreeMembers(cs as CiphersuiteName)
 
     const groupContextExtensionsProposal: Proposal = {
@@ -385,24 +385,27 @@ describe("Proposal Validation", () => {
     ).rejects.toThrow(new ValidationError("Commit cannot contain multiple GroupContextExtension Proposals"))
   })
 
-  test.concurrent.each(suites)("can't use proposeExternal on a group without external_senders %s", async (cs) => {
-    const { impl, aliceGroup, charlie } = await setupThreeMembers(cs as CiphersuiteName)
+  test.concurrent.for(suites)(
+    "can't use proposeExternal on a group without external_senders %s",
+    async (cs, { expect }) => {
+      const { impl, aliceGroup, charlie } = await setupThreeMembers(cs as CiphersuiteName)
 
-    // external pub not really necessary here
-    const groupInfo = await createGroupInfoWithExternalPub(aliceGroup, [], impl)
+      // external pub not really necessary here
+      const groupInfo = await createGroupInfoWithExternalPub(aliceGroup, [], impl)
 
-    const removeBobProposal: ProposalRemove = { proposalType: defaultProposalTypes.remove, remove: { removed: 1 } }
+      const removeBobProposal: ProposalRemove = { proposalType: defaultProposalTypes.remove, remove: { removed: 1 } }
 
-    await expect(
-      proposeExternal(
-        groupInfo,
-        removeBobProposal,
-        charlie.publicPackage.leafNode.signaturePublicKey,
-        charlie.privatePackage.signaturePrivateKey,
-        impl,
-      ),
-    ).rejects.toThrow(new ValidationError("Could not find external_sender extension in groupContext.extensions"))
-  })
+      await expect(
+        proposeExternal(
+          groupInfo,
+          removeBobProposal,
+          charlie.publicPackage.leafNode.signaturePublicKey,
+          charlie.privatePackage.signaturePrivateKey,
+          impl,
+        ),
+      ).rejects.toThrow(new ValidationError("Could not find external_sender extension in groupContext.extensions"))
+    },
+  )
 })
 
 async function setupThreeMembers(cipherSuite: CiphersuiteName) {

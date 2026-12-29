@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { createUpdateProposal } from "../../src/createMessage.js"
 import { Credential, credentialEquals } from "../../src/credential.js"
@@ -28,18 +29,18 @@ import { extensionEncoder } from "../../src/extension.js"
 import { varLenTypeEncoder } from "../../src/codec/variableLength.js"
 import { AuthenticationError, CryptoError } from "../../src/mlsError.js"
 
-test.concurrent.each(Object.keys(ciphersuites))(`Update Proposal %s`, async (cs) => {
-  await updateProposalRoundtrip(cs as CiphersuiteName, true)
-  await updateProposalRoundtrip(cs as CiphersuiteName, false)
+test.concurrent.for(Object.keys(ciphersuites))(`Update Proposal %s`, async (cs, { expect }) => {
+  await updateProposalRoundtrip(cs as CiphersuiteName, true, expect)
+  await updateProposalRoundtrip(cs as CiphersuiteName, false, expect)
 })
 
-test.concurrent.each(Object.keys(ciphersuites))(`Update Proposal from leaf index zero %s`, async (cs) => {
-  await updateProposalFromLeafZero(cs as CiphersuiteName, true)
-  await updateProposalFromLeafZero(cs as CiphersuiteName, false)
+test.concurrent.for(Object.keys(ciphersuites))(`Update Proposal from leaf index zero %s`, async (cs, { expect }) => {
+  await updateProposalFromLeafZero(cs as CiphersuiteName, true, expect)
+  await updateProposalFromLeafZero(cs as CiphersuiteName, false, expect)
 })
 
 // The member at leaf index 0 sends an Update proposal by reference and another member commits it
-async function updateProposalFromLeafZero(cipherSuite: CiphersuiteName, publicMessage: boolean) {
+async function updateProposalFromLeafZero(cipherSuite: CiphersuiteName, publicMessage: boolean, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
   const preferredWireformat = publicMessage ? wireformats.mls_public_message : wireformats.mls_private_message
 
@@ -138,12 +139,12 @@ async function updateProposalFromLeafZero(cipherSuite: CiphersuiteName, publicMe
   expect(aliceGroup.unappliedProposals).toEqual({})
   expect(bobGroup.unappliedProposals).toEqual({})
 
-  await checkHpkeKeysMatch(aliceGroup, impl)
-  await checkHpkeKeysMatch(bobGroup, impl)
-  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl)
+  await checkHpkeKeysMatch(aliceGroup, impl, expect)
+  await checkHpkeKeysMatch(bobGroup, impl, expect)
+  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl, expect)
 }
 
-async function updateProposalRoundtrip(cipherSuite: CiphersuiteName, publicMessage: boolean) {
+async function updateProposalRoundtrip(cipherSuite: CiphersuiteName, publicMessage: boolean, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
   const preferredWireformat = publicMessage ? wireformats.mls_public_message : wireformats.mls_private_message
 
@@ -312,7 +313,7 @@ async function updateProposalRoundtrip(cipherSuite: CiphersuiteName, publicMessa
   bobGroup = bobProcessCommit.newState
 
   //messaging should fail when not updating the private signature key
-  await expect(async () => testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl)).rejects.toThrow(
+  await expect(async () => testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl, expect)).rejects.toThrow(
     new CryptoVerificationError("Signature invalid"),
   )
 
@@ -340,9 +341,9 @@ async function updateProposalRoundtrip(cipherSuite: CiphersuiteName, publicMessa
   expect(bobGroup.unappliedProposals).toEqual({})
   expect(aliceGroup.unappliedProposals).toEqual({})
 
-  await checkHpkeKeysMatch(aliceGroup, impl)
-  await checkHpkeKeysMatch(bobGroup, impl)
-  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl)
+  await checkHpkeKeysMatch(aliceGroup, impl, expect)
+  await checkHpkeKeysMatch(bobGroup, impl, expect)
+  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl, expect)
 
   //both commit again
   const aliceCommit2 = await createCommitEnsureNoMutation({
@@ -366,7 +367,7 @@ async function updateProposalRoundtrip(cipherSuite: CiphersuiteName, publicMessa
   expect(bobGroup.unappliedProposals).toEqual({})
   expect(aliceGroup.unappliedProposals).toEqual({})
 
-  await checkHpkeKeysMatch(aliceGroup, impl)
-  await checkHpkeKeysMatch(bobGroup, impl)
-  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl)
+  await checkHpkeKeysMatch(aliceGroup, impl, expect)
+  await checkHpkeKeysMatch(bobGroup, impl, expect)
+  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl, expect)
 }

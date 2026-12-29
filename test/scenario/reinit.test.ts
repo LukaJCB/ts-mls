@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { joinGroupFromReinit, reinitCreateNewGroup, reinitGroup } from "../../src/resumption.js"
 import type { CryptoProvider } from "../../src/crypto/provider.js"
@@ -21,8 +22,8 @@ import { defaultProposalTypes } from "../../src/defaultProposalType.js"
 import { wireformats } from "../../src/wireformat.js"
 import { contentTypes } from "../../src/contentType.js"
 import { unsafeTestingAuthenticationService } from "../../src/authenticationService.js"
-test.concurrent.each(Object.keys(ciphersuites))(`Reinit %s`, async (cs) => {
-  await reinit(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))(`Reinit %s`, async (cs, { expect }) => {
+  await reinit(cs as CiphersuiteName, expect)
 })
 
 test("Reinit into a custom suite by numeric ID", async () => {
@@ -34,15 +35,18 @@ test("Reinit into a custom suite by numeric ID", async () => {
       return { ...base, id }
     },
   }
-  await reinit("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519", id, provider)
+  await reinit("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519", expect, id, provider)
 })
 
 test.each([0, -1, 1.5, 0x10001, NaN])("rejects invalid ciphersuite ID %s", async (id) => {
-  await expect(reinit("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519", id)).rejects.toThrow("Invalid ciphersuite ID")
+  await expect(reinit("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519", expect, id)).rejects.toThrow(
+    "Invalid ciphersuite ID",
+  )
 })
 
 async function reinit(
   cipherSuite: CiphersuiteName,
+  expect: ExpectStatic,
   newCiphersuite: CiphersuiteName | number = getRandomElement(Object.keys(ciphersuites)) as CiphersuiteName,
   provider?: CryptoProvider,
 ) {
@@ -200,7 +204,7 @@ async function reinit(
   })
 
   expect(bobGroup.groupContext.cipherSuite).toBe(newImpl.id)
-  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], newImpl)
-  await checkHpkeKeysMatch(aliceGroup, newImpl)
-  await checkHpkeKeysMatch(bobGroup, newImpl)
+  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], newImpl, expect)
+  await checkHpkeKeysMatch(aliceGroup, newImpl, expect)
+  await checkHpkeKeysMatch(bobGroup, newImpl, expect)
 }

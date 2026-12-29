@@ -45,9 +45,9 @@ async function setup(cipherSuite: CiphersuiteName, contentType: ContentTypeValue
   return { cs, receiverTree, ratchet, ratchetSecrets, messages }
 }
 
-test.concurrent.each(Object.keys(ciphersuites))(
+test.concurrent.for(Object.keys(ciphersuites))(
   "skipped generations retain only message keys and nonces %s",
-  async (cs) => {
+  async (cs, { expect }) => {
     for (const contentType of [contentTypes.application, contentTypes.proposal]) {
       const {
         cs: impl,

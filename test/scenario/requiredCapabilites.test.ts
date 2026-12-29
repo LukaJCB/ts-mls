@@ -26,9 +26,9 @@ const oldRequiredCapabilities = requiredCapabilities([7])
 const newRequiredCapabilities = requiredCapabilities([9])
 
 describe("Required Capabilities extension", () => {
-  test.concurrent.each(Object.keys(ciphersuites))(
+  test.concurrent.for(Object.keys(ciphersuites))(
     "scenario 1: rejects an add when the group requires unsupported capabilities (%s)",
-    async (cs) => {
+    async (cs, { expect }) => {
       const fixture = await setupGroup(cs as CiphersuiteName, { required: oldRequiredCapabilities, alice: [7] })
       const charlie = await fixture.member("charlie", [9])
 
@@ -38,9 +38,9 @@ describe("Required Capabilities extension", () => {
     },
   )
 
-  test.concurrent.each(Object.keys(ciphersuites))(
+  test.concurrent.for(Object.keys(ciphersuites))(
     "scenario 2: group doesn't have reqCaps but gce proposal adds it and current members don't support it (%s)",
-    async (cs) => {
+    async (cs, { expect }) => {
       const fixture = await setupGroup(cs as CiphersuiteName, { alice: [7] })
 
       await expect(fixture.commit([requiredCapabilitiesProposal(newRequiredCapabilities)])).rejects.toThrow(
@@ -49,9 +49,9 @@ describe("Required Capabilities extension", () => {
     },
   )
 
-  test.concurrent.each(Object.keys(ciphersuites))(
+  test.concurrent.for(Object.keys(ciphersuites))(
     "scenario 3: group doesn't have reqCaps but gce proposal adds it and an add proposal or update proposal doesn't have the caps (%s)",
-    async (cs) => {
+    async (cs, { expect }) => {
       const fixture = await setupGroup(cs as CiphersuiteName, { alice: [9] })
       const charlie = await fixture.member("charlie", [7])
 
@@ -61,9 +61,9 @@ describe("Required Capabilities extension", () => {
     },
   )
 
-  test.concurrent.each(Object.keys(ciphersuites))(
+  test.concurrent.for(Object.keys(ciphersuites))(
     "scenario 4: group doesn't have reqCaps but gce proposal adds it and commiter's new leaf node doesn't have it (%s)",
-    async (cs) => {
+    async (cs, { expect }) => {
       const fixture = await setupGroup(cs as CiphersuiteName, { alice: [9] })
 
       const bob = await fixture.member("bob", [9])
@@ -91,9 +91,9 @@ describe("Required Capabilities extension", () => {
     },
   )
 
-  test.concurrent.each(Object.keys(ciphersuites))(
+  test.concurrent.for(Object.keys(ciphersuites))(
     "scenario 5: group has reqCaps but gce proposal adds different reqCaps and an add proposal doesn't have the new caps but has the old (%s)",
-    async (cs) => {
+    async (cs, { expect }) => {
       const fixture = await setupGroup(cs as CiphersuiteName, { required: oldRequiredCapabilities, alice: [7, 9] })
       const charlie = await fixture.member("charlie", [7])
 
@@ -103,9 +103,9 @@ describe("Required Capabilities extension", () => {
     },
   )
 
-  test.concurrent.each(Object.keys(ciphersuites))(
+  test.concurrent.for(Object.keys(ciphersuites))(
     "scenario 6: group has reqCaps but gce proposal adds different reqCaps and an add proposal or update proposal has the new caps but not the old",
-    async (cs) => {
+    async (cs, { expect }) => {
       const fixture = await setupGroup(cs as CiphersuiteName, { required: oldRequiredCapabilities, alice: [7, 9] })
       const bob = await fixture.member("bob", [7, 9])
       const addBob = await fixture.commit([addProposal(bob)])
@@ -129,13 +129,13 @@ describe("Required Capabilities extension", () => {
         message: commit.commit,
       })
 
-      await testEveryoneCanMessageEveryone([commit.newState, processed.newState], fixture.context.cipherSuite)
+      await testEveryoneCanMessageEveryone([commit.newState, processed.newState], fixture.context.cipherSuite, expect)
     },
   )
 
-  test.concurrent.each(Object.keys(ciphersuites))(
+  test.concurrent.for(Object.keys(ciphersuites))(
     "scenario 7: group has reqCaps but gce proposal adds different reqCaps and an add proposal or update proposal has neither old or new caps (%s)",
-    async (cs) => {
+    async (cs, { expect }) => {
       const fixture = await setupGroup(cs as CiphersuiteName, { required: oldRequiredCapabilities, alice: [7, 9] })
       const charlie = await fixture.member("charlie", [])
 
@@ -145,9 +145,9 @@ describe("Required Capabilities extension", () => {
     },
   )
 
-  test.concurrent.each(Object.keys(ciphersuites))(
+  test.concurrent.for(Object.keys(ciphersuites))(
     "scenario 8: group has reqCaps but gce proposal adds different reqCaps and an add proposal or update proposal has both old and new caps (%s)",
-    async (cs) => {
+    async (cs, { expect }) => {
       const fixture = await setupGroup(cs as CiphersuiteName, { required: oldRequiredCapabilities, alice: [7, 9] })
       const charlie = await fixture.member("charlie", [7, 9])
 
@@ -157,9 +157,9 @@ describe("Required Capabilities extension", () => {
     },
   )
 
-  test.concurrent.each(Object.keys(ciphersuites))(
+  test.concurrent.for(Object.keys(ciphersuites))(
     "scenario 9: group has reqCaps but gce proposal adds different reqCaps and a current member doesn't have the new caps but has the old (%s)",
-    async (cs) => {
+    async (cs, { expect }) => {
       const fixture = await setupGroup(cs as CiphersuiteName, { required: oldRequiredCapabilities, alice: [7, 9] })
 
       const bob = await fixture.member("bob", [7])
@@ -176,9 +176,9 @@ describe("Required Capabilities extension", () => {
     },
   )
 
-  test.concurrent.each(Object.keys(ciphersuites))(
+  test.concurrent.for(Object.keys(ciphersuites))(
     "scenario 10: group has reqCaps but gce proposal adds different reqCaps and a current member has both old and new caps (%s)",
-    async (cs) => {
+    async (cs, { expect }) => {
       const fixture = await setupGroup(cs as CiphersuiteName, { required: oldRequiredCapabilities, alice: [7, 9] })
       const bob = await fixture.member("bob", [7, 9])
       const addBob = await fixture.commit([addProposal(bob)])
@@ -202,7 +202,7 @@ describe("Required Capabilities extension", () => {
         message: commit.commit,
       })
 
-      await testEveryoneCanMessageEveryone([commit.newState, processed.newState], fixture.context.cipherSuite)
+      await testEveryoneCanMessageEveryone([commit.newState, processed.newState], fixture.context.cipherSuite, expect)
     },
   )
 })

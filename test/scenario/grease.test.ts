@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { Credential } from "../../src/credential.js"
 import { defaultCredentialTypes } from "../../src/defaultCredentialType.js"
@@ -14,11 +15,11 @@ import { defaultProposalTypes } from "../../src/defaultProposalType.js"
 import { unsafeTestingAuthenticationService } from "../../src/authenticationService.js"
 import { defaultCapabilities } from "../../src/defaultCapabilities.js"
 
-test.concurrent.each(Object.keys(ciphersuites))(`Grease %s`, async (cs) => {
-  await greaseTest(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))(`Grease %s`, async (cs, { expect }) => {
+  await greaseTest(cs as CiphersuiteName, expect)
 })
 
-async function greaseTest(cipherSuite: CiphersuiteName) {
+async function greaseTest(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -86,7 +87,7 @@ async function greaseTest(cipherSuite: CiphersuiteName) {
 
   expect(bobGroup.keySchedule.epochAuthenticator).toStrictEqual(aliceGroup.keySchedule.epochAuthenticator)
 
-  await checkHpkeKeysMatch(aliceGroup, impl)
-  await checkHpkeKeysMatch(bobGroup, impl)
-  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl)
+  await checkHpkeKeysMatch(aliceGroup, impl, expect)
+  await checkHpkeKeysMatch(bobGroup, impl, expect)
+  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl, expect)
 }

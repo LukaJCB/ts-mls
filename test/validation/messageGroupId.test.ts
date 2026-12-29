@@ -14,9 +14,9 @@ import { ValidationError } from "../../src/mlsError.js"
 import { processMessage } from "../../src/processMessages.js"
 import { wireformats } from "../../src/wireformat.js"
 
-test.concurrent.each(["new_member_proposal", "external"] as const)(
+test.concurrent.for(["new_member_proposal", "external"] as const)(
   "Rejects an Add for another group from %s",
-  async (senderType) => {
+  async (senderType, { expect }) => {
     const impl = await getCiphersuiteImpl("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519")
     const context = { cipherSuite: impl, authService: unsafeTestingAuthenticationService }
     const makeKeyPackage = (identity: string) =>

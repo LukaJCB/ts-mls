@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { CiphersuiteImpl } from "../../src/crypto/ciphersuite.js"
 import { hexToBytes } from "@noble/ciphers/utils.js"
 import json from "../../test_vectors/secret-tree.json"
@@ -8,18 +9,22 @@ import { defaultKeyRetentionConfig } from "../../src/keyRetentionConfig.js"
 import { contentTypes } from "../../src/contentType.js"
 import { defaultCryptoProvider } from "../../src/index.js"
 
-test.concurrent.each(json.map((x, index) => [index, x]))(`secret-tree test vectors %i`, async (_index, x) => {
-  const impl = await defaultCryptoProvider.getCiphersuiteImpl(x.cipher_suite)
-  await testSecretTree(
-    x.sender_data.sender_data_secret,
-    x.sender_data.ciphertext,
-    x.sender_data.key,
-    x.sender_data.nonce,
-    x.encryption_secret,
-    x.leaves,
-    impl,
-  )
-})
+test.concurrent.for(json.map((x, index) => [index, x] as const))(
+  `secret-tree test vectors %i`,
+  async ([_index, x], { expect }) => {
+    const impl = await defaultCryptoProvider.getCiphersuiteImpl(x.cipher_suite)
+    await testSecretTree(
+      x.sender_data.sender_data_secret,
+      x.sender_data.ciphertext,
+      x.sender_data.key,
+      x.sender_data.nonce,
+      x.encryption_secret,
+      x.leaves,
+      impl,
+      expect,
+    )
+  },
+)
 
 type Leaf = {
   generation: number
@@ -37,6 +42,7 @@ async function testSecretTree(
   encryptionSecret: string,
   leaves: Leaf[][],
   impl: CiphersuiteImpl,
+  expect: ExpectStatic,
 ) {
   // key == sender_data_key(sender_data_secret, ciphertext)
   const derivedKey = await expandSenderDataKey(impl, hexToBytes(senderSecret), hexToBytes(ciphertext))

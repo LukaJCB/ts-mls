@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { ClientState, createGroup, joinGroup } from "../../src/clientState.js"
 import { createCommit, createCommitInternal } from "../../src/createCommit.js"
 import { joinGroupFromBranch, joinGroupFromReinit, reinitCreateNewGroup, reinitGroup } from "../../src/resumption.js"
@@ -20,11 +21,11 @@ import { unsafeTestingAuthenticationService } from "../../src/authenticationServ
 import { decryptGroupSecrets } from "../../src/welcome.js"
 import { PskId, pskTypes, resumptionPSKUsages } from "../../src/presharedkey.js"
 
-test.concurrent.each(Object.keys(ciphersuites))(`Reinit Validation %s`, async (cs) => {
-  await reinitValidation(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))(`Reinit Validation %s`, async (cs, { expect }) => {
+  await reinitValidation(cs as CiphersuiteName, expect)
 })
 
-test.concurrent.each(
+test.concurrent.for(
   (["branch", "reinit"] as const).flatMap((usage) => [
     { usage, pskKind: "missing", pskUsage: undefined, error: "Missing required resumption PSK" },
     {
@@ -40,7 +41,7 @@ test.concurrent.each(
       error: "Resumption PSK usage mismatch",
     },
   ]),
-)("$usage join rejects a Welcome with $pskKind resumption PSK", async ({ usage, pskUsage, error }) => {
+)("$usage join rejects a Welcome with $pskKind resumption PSK", async ({ usage, pskUsage, error }, { expect }) => {
   const cipherSuite = "MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519"
   const impl = await getCiphersuiteImpl(cipherSuite)
   const context = { cipherSuite: impl, authService: unsafeTestingAuthenticationService }
@@ -147,7 +148,7 @@ test.concurrent.each(
   ).rejects.toThrow(new ValidationError(error))
 })
 
-async function reinitValidation(cipherSuite: CiphersuiteName) {
+async function reinitValidation(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {

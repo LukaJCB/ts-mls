@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup, ClientState } from "../../src/clientState.js"
 import { CiphersuiteName, ciphersuites, CiphersuiteImpl } from "../../src/crypto/ciphersuite.js"
 import { getCiphersuiteImpl } from "../../src/crypto/getCiphersuiteImpl.js"
@@ -20,17 +21,22 @@ function randomInt(maxExclusive: number): number {
   return Math.floor(Math.random() * maxExclusive)
 }
 
-test.concurrent.each(Object.keys(ciphersuites))(
+test.concurrent.for(Object.keys(ciphersuites))(
   "Large Group, Full Lifecycle %s",
-  async (cs) => {
-    await largeGroupFullLifecycle(cs as CiphersuiteName, 5, 8)
+  { timeout: 160000 },
+  async (cs, { expect }) => {
+    await largeGroupFullLifecycle(cs as CiphersuiteName, 5, 8, expect)
   },
-  160000,
 )
 
 type MemberState = { id: string; state: ClientState; public: KeyPackage; private: PrivateKeyPackage }
 
-async function largeGroupFullLifecycle(cipherSuite: CiphersuiteName, initialSize: number, targetSize: number) {
+async function largeGroupFullLifecycle(
+  cipherSuite: CiphersuiteName,
+  initialSize: number,
+  targetSize: number,
+  expect: ExpectStatic,
+) {
   const impl = await getCiphersuiteImpl(cipherSuite)
   const groupId = new TextEncoder().encode("dynamic-group")
 
@@ -63,32 +69,34 @@ async function largeGroupFullLifecycle(cipherSuite: CiphersuiteName, initialSize
 
   // Add first M members
   for (let i = 1; i < initialSize; i++) {
-    await addMember(memberStates, i, impl)
+    await addMember(memberStates, i, impl, expect)
   }
 
   for (const index of shuffledIndices(memberStates)) {
-    await update(memberStates, index, impl)
+    await update(memberStates, index, impl, expect)
   }
 
   // Until group size is N
   for (let i = memberStates.length; i < targetSize; i++) {
     const adderIndex = randomInt(memberStates.length)
-    await addMember(memberStates, i, impl, adderIndex)
+    await addMember(memberStates, i, impl, expect, adderIndex)
   }
 
   await testEveryoneCanMessageEveryone(
     memberStates.map((ms) => ms.state),
     impl,
+    expect,
   )
 
   const shuffled = shuffledIndices(memberStates)
   for (const index of shuffled) {
-    await update(memberStates, index, impl)
+    await update(memberStates, index, impl, expect)
   }
 
   await testEveryoneCanMessageEveryone(
     memberStates.map((ms) => ms.state),
     impl,
+    expect,
   )
 
   // While group size > 1, randomly remove someone
@@ -142,11 +150,18 @@ async function largeGroupFullLifecycle(cipherSuite: CiphersuiteName, initialSize
     await testEveryoneCanMessageEveryone(
       memberStates.map((ms) => ms.state),
       impl,
+      expect,
     )
   }
 }
 
-async function addMember(memberStates: MemberState[], index: number, impl: CiphersuiteImpl, adderIndex = 0) {
+async function addMember(
+  memberStates: MemberState[],
+  index: number,
+  impl: CiphersuiteImpl,
+  expect: ExpectStatic,
+  adderIndex = 0,
+) {
   const newName = `member-${index}`
   const newCred = {
     credentialType: defaultCredentialTypes.basic,
@@ -206,7 +221,7 @@ async function addMember(memberStates: MemberState[], index: number, impl: Ciphe
   memberStates.push({ id: newName, state: newState, public: newKP.publicPackage, private: newKP.privatePackage })
 }
 
-async function update(memberStates: MemberState[], updateIndex: number, impl: CiphersuiteImpl) {
+async function update(memberStates: MemberState[], updateIndex: number, impl: CiphersuiteImpl, expect: ExpectStatic) {
   const updater = memberStates[updateIndex]!
 
   const emptyCommitResult = await createCommitEnsureNoMutation({

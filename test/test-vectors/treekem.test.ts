@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { CiphersuiteImpl } from "../../src/crypto/ciphersuite.js"
 import { ratchetTreeDecoder, getHpkePublicKey, RatchetTree } from "../../src/ratchetTree.js"
 import { hexToBytes } from "@noble/ciphers/utils.js"
@@ -16,13 +17,13 @@ import { protocolVersions } from "../../src/protocolVersion.js"
 import { nodeTypes } from "../../src/nodeType.js"
 import { defaultCryptoProvider } from "../../src/index.js"
 
-test.concurrent.each(json.map((x, index) => [index, x]))(
+test.concurrent.for(json.map((x, index) => [index, x] as const))(
   `treekem test vectors %i`,
-  async (_index, x) => {
+  { timeout: 20000 },
+  async ([_index, x], { expect }) => {
     const impl = await defaultCryptoProvider.getCiphersuiteImpl(x.cipher_suite)
-    await treekemTest(x, impl)
+    await treekemTest(x, impl, expect)
   },
-  20000,
 )
 
 interface TreeKEMState {
@@ -54,7 +55,7 @@ interface UpdatePathState {
   update_path: string
 }
 
-async function treekemTest(data: TreeKEMState, impl: CiphersuiteImpl) {
+async function treekemTest(data: TreeKEMState, impl: CiphersuiteImpl, expect: ExpectStatic) {
   const tree = ratchetTreeDecoder(hexToBytes(data.ratchet_tree), 0)
 
   if (tree === undefined) throw new Error("could not decode tree")
@@ -73,7 +74,7 @@ async function treekemTest(data: TreeKEMState, impl: CiphersuiteImpl) {
 
   const privatePaths = await getPrivatePaths(data, impl, tree[0])
 
-  await testTreeKeys(data, tree, impl)
+  await testTreeKeys(data, tree, impl, expect)
 
   for (const path of data.update_paths) {
     const updatePath = updatePathDecoder(hexToBytes(path.update_path), 0)
@@ -112,9 +113,9 @@ async function treekemTest(data: TreeKEMState, impl: CiphersuiteImpl) {
       if (pp.leafIndex === path.sender) {
         expect(path.path_secrets[pp.leafIndex]).toBeNull()
       } else {
-        await testCommitSecret(tree, pp, path, updatedGroupContext, updatePath[0], impl)
+        await testCommitSecret(tree, pp, path, updatedGroupContext, updatePath[0], impl, expect)
 
-        await testNewUpdatePath(tree, pp, path, newGroupContext, newUpdatePath, impl, newCommitSecret)
+        await testNewUpdatePath(tree, pp, path, newGroupContext, newUpdatePath, impl, newCommitSecret, expect)
       }
     }
   }
@@ -128,6 +129,7 @@ async function testNewUpdatePath(
   newUpdatePath: UpdatePath,
   impl: CiphersuiteImpl,
   newCommitSecret: Uint8Array,
+  expect: ExpectStatic,
 ) {
   const secret = await applyUpdatePathSecret(
     tree[0],
@@ -151,6 +153,7 @@ async function testCommitSecret(
   updatedGroupContext: GroupContext,
   updatePath: UpdatePath,
   impl: CiphersuiteImpl,
+  expect: ExpectStatic,
 ) {
   const privateP = await applyUpdatePathSecret(
     tree[0],
@@ -194,7 +197,12 @@ async function getPrivatePaths(
   )
 }
 
-async function testTreeKeys(data: TreeKEMState, tree: [RatchetTree, number], impl: CiphersuiteImpl) {
+async function testTreeKeys(
+  data: TreeKEMState,
+  tree: [RatchetTree, number],
+  impl: CiphersuiteImpl,
+  expect: ExpectStatic,
+) {
   for (const leaf of data.leaves_private) {
     const nodeSecrets: PathSecrets = leaf.path_secrets.reduce(
       (acc, ps) => ({ ...acc, [ps.node]: hexToBytes(ps.path_secret) }),

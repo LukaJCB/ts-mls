@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { CiphersuiteImpl } from "../../src/crypto/ciphersuite.js"
 import { hexToBytes } from "@noble/ciphers/utils.js"
 import json from "../../test_vectors/transcript-hashes.json"
@@ -6,17 +7,21 @@ import { createConfirmedHash, createInterimHash } from "../../src/transcriptHash
 import { contentTypes } from "../../src/contentType.js"
 import { defaultCryptoProvider } from "../../src/index.js"
 
-test.concurrent.each(json.map((x, index) => [index, x]))(`transcript-hashes test vectors %i`, async (_index, x) => {
-  const impl = await defaultCryptoProvider.getCiphersuiteImpl(x.cipher_suite)
-  await testTranscriptHash(
-    x.authenticated_content,
-    x.confirmation_key,
-    x.confirmed_transcript_hash_after,
-    x.interim_transcript_hash_after,
-    x.interim_transcript_hash_before,
-    impl,
-  )
-})
+test.concurrent.for(json.map((x, index) => [index, x] as const))(
+  `transcript-hashes test vectors %i`,
+  async ([_index, x], { expect }) => {
+    const impl = await defaultCryptoProvider.getCiphersuiteImpl(x.cipher_suite)
+    await testTranscriptHash(
+      x.authenticated_content,
+      x.confirmation_key,
+      x.confirmed_transcript_hash_after,
+      x.interim_transcript_hash_after,
+      x.interim_transcript_hash_before,
+      impl,
+      expect,
+    )
+  },
+)
 
 async function testTranscriptHash(
   authenticatedContent: string,
@@ -25,6 +30,7 @@ async function testTranscriptHash(
   interimHashAfter: string,
   interimHashBefore: string,
   impl: CiphersuiteImpl,
+  expect: ExpectStatic,
 ) {
   const auth = authenticatedContentDecoder(hexToBytes(authenticatedContent), 0)
   if (

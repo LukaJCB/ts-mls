@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { Credential } from "../../src/credential.js"
 import { defaultCredentialTypes } from "../../src/defaultCredentialType.js"
@@ -11,12 +12,12 @@ import { defaultProposalTypes } from "../../src/defaultProposalType.js"
 import { defaultExtensionTypes } from "../../src/defaultExtensionType.js"
 import { wireformats } from "../../src/wireformat.js"
 import { createCommitEnsureNoMutation, processMessageEnsureNoMutation } from "./common.js"
-test.concurrent.each(Object.keys(ciphersuites))(`Reject incoming message %s`, async (cs) => {
-  await rejectIncomingMessagesTest(cs as CiphersuiteName, true)
-  await rejectIncomingMessagesTest(cs as CiphersuiteName, false)
+test.concurrent.for(Object.keys(ciphersuites))(`Reject incoming message %s`, async (cs, { expect }) => {
+  await rejectIncomingMessagesTest(cs as CiphersuiteName, true, expect)
+  await rejectIncomingMessagesTest(cs as CiphersuiteName, false, expect)
 })
 
-async function rejectIncomingMessagesTest(cipherSuite: CiphersuiteName, publicMessage: boolean) {
+async function rejectIncomingMessagesTest(cipherSuite: CiphersuiteName, publicMessage: boolean, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {

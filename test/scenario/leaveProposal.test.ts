@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { createProposal } from "../../src/createMessage.js"
 import { Credential } from "../../src/credential.js"
@@ -17,12 +18,12 @@ import { acceptAll } from "../../src/incomingMessageAction.js"
 import { defaultProposalTypes } from "../../src/defaultProposalType.js"
 import { wireformats } from "../../src/wireformat.js"
 import { unsafeTestingAuthenticationService } from "../../src/authenticationService.js"
-test.concurrent.each(Object.keys(ciphersuites))(`Leave Proposal %s`, async (cs) => {
-  await leaveProposal(cs as CiphersuiteName, true)
-  await leaveProposal(cs as CiphersuiteName, false)
+test.concurrent.for(Object.keys(ciphersuites))(`Leave Proposal %s`, async (cs, { expect }) => {
+  await leaveProposal(cs as CiphersuiteName, true, expect)
+  await leaveProposal(cs as CiphersuiteName, false, expect)
 })
 
-async function leaveProposal(cipherSuite: CiphersuiteName, publicMessage: boolean) {
+async function leaveProposal(cipherSuite: CiphersuiteName, publicMessage: boolean, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -196,8 +197,8 @@ async function leaveProposal(cipherSuite: CiphersuiteName, publicMessage: boolea
   expect(charlieGroup.unappliedProposals).toEqual({})
   expect(aliceGroup.groupActiveState).toStrictEqual({ kind: "removedFromGroup" })
 
-  await cannotMessageAnymore(aliceGroup, impl)
-  await checkHpkeKeysMatch(bobGroup, impl)
-  await checkHpkeKeysMatch(charlieGroup, impl)
-  await testEveryoneCanMessageEveryone([bobGroup, charlieGroup], impl)
+  await cannotMessageAnymore(aliceGroup, impl, expect)
+  await checkHpkeKeysMatch(bobGroup, impl, expect)
+  await checkHpkeKeysMatch(charlieGroup, impl, expect)
+  await testEveryoneCanMessageEveryone([bobGroup, charlieGroup], impl, expect)
 }

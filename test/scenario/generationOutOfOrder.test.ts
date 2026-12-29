@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { ClientState, createGroup, joinGroup } from "../../src/clientState.js"
 import { createApplicationMessage } from "../../src/createMessage.js"
 import { Credential } from "../../src/credential.js"
@@ -21,17 +22,20 @@ import { unsafeTestingAuthenticationService } from "../../src/authenticationServ
 import { MlsFramedMessage } from "../../src/message.js"
 
 describe("Out of order message processing by generation", () => {
-  test.concurrent.each(Object.keys(ciphersuites))(`Out of order generation %s`, async (cs) => {
-    await generationOutOfOrder(cs as CiphersuiteName)
+  test.concurrent.for(Object.keys(ciphersuites))(`Out of order generation %s`, async (cs, { expect }) => {
+    await generationOutOfOrder(cs as CiphersuiteName, expect)
   })
 
-  test.concurrent.each(Object.keys(ciphersuites))(`Out of order generation random %s`, async (cs) => {
-    await generationOutOfOrderRandom(cs as CiphersuiteName, defaultKeyRetentionConfig.retainKeysForGenerations)
+  test.concurrent.for(Object.keys(ciphersuites))(`Out of order generation random %s`, async (cs, { expect }) => {
+    await generationOutOfOrderRandom(cs as CiphersuiteName, defaultKeyRetentionConfig.retainKeysForGenerations, expect)
   })
 
-  test.concurrent.each(Object.keys(ciphersuites))(`Out of order generation limit reached fails %s`, async (cs) => {
-    await generationOutOfOrderLimitFails(cs as CiphersuiteName, 10)
-  })
+  test.concurrent.for(Object.keys(ciphersuites))(
+    `Out of order generation limit reached fails %s`,
+    async (cs, { expect }) => {
+      await generationOutOfOrderLimitFails(cs as CiphersuiteName, 10, expect)
+    },
+  )
 })
 
 type TestParticipants = {
@@ -110,7 +114,7 @@ async function setupTestParticipants(
   return { aliceGroup, bobGroup, impl, clientConfig }
 }
 
-async function generationOutOfOrder(cipherSuite: CiphersuiteName) {
+async function generationOutOfOrder(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const {
     aliceGroup: initialAliceGroup,
     bobGroup: initialBobGroup,
@@ -183,10 +187,10 @@ async function generationOutOfOrder(cipherSuite: CiphersuiteName) {
   })
   bobGroup = bobProcessSecondMessageResult.newState
 
-  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl)
+  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl, expect)
 }
 
-async function generationOutOfOrderRandom(cipherSuite: CiphersuiteName, totalMessages: number) {
+async function generationOutOfOrderRandom(cipherSuite: CiphersuiteName, totalMessages: number, expect: ExpectStatic) {
   const {
     aliceGroup: initialAliceGroup,
     bobGroup: initialBobGroup,
@@ -225,10 +229,14 @@ async function generationOutOfOrderRandom(cipherSuite: CiphersuiteName, totalMes
     bobGroup = bobProcessMessageResult.newState
   }
 
-  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl)
+  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl, expect)
 }
 
-async function generationOutOfOrderLimitFails(cipherSuite: CiphersuiteName, totalMessages: number) {
+async function generationOutOfOrderLimitFails(
+  cipherSuite: CiphersuiteName,
+  totalMessages: number,
+  expect: ExpectStatic,
+) {
   const retainConfig = { ...defaultKeyRetentionConfig, retainKeysForGenerations: totalMessages - 1 }
   const {
     aliceGroup: initialAliceGroup,

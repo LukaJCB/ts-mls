@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { CiphersuiteImpl } from "../../src/crypto/ciphersuite.js"
 import { KeyPackage, PrivateKeyPackage } from "../../src/keyPackage.js"
 import { hexToBytes } from "@noble/ciphers/utils.js"
@@ -17,37 +18,37 @@ import { defaultCryptoProvider } from "../../src/index.js"
 import { processMessageEnsureNoMutation } from "../scenario/common.js"
 import { defaultClientConfig } from "../../src/clientConfig.js"
 
-test.concurrent.each(jsonCommit.map((x, index) => [index, x]))(
+test.concurrent.for(jsonCommit.map((x, index) => [index, x] as const))(
   `passive-client-handling-commit test vectors %i`,
-  async (_index, x) => {
+  async ([_index, x], { expect }) => {
     const impl = await defaultCryptoProvider.getCiphersuiteImpl(x.cipher_suite)
-    await testPassiveClientScenario(x, impl)
+    await testPassiveClientScenario(x, impl, expect)
   },
 )
 
-test.concurrent.each(jsonRandom.map((x, index) => [index, x]))(
+test.concurrent.for(jsonRandom.map((x, index) => [index, x] as const))(
   `passive-client-random test vectors %i`,
-  async (_index, x) => {
+  { timeout: 60000 },
+  async ([_index, x], { expect }) => {
     const impl = await defaultCryptoProvider.getCiphersuiteImpl(x.cipher_suite)
-    await testPassiveClientScenario(x, impl)
+    await testPassiveClientScenario(x, impl, expect)
   },
-  60000,
 )
 
-test.concurrent.each(jsonWelcome.map((x, index) => [index, x]))(
+test.concurrent.for(jsonWelcome.map((x, index) => [index, x] as const))(
   `passive-client-welcome test vectors %i`,
-  async (_index, x) => {
+  async ([_index, x], { expect }) => {
     const impl = await defaultCryptoProvider.getCiphersuiteImpl(x.cipher_suite)
-    await testPassiveClientScenario(x, impl)
+    await testPassiveClientScenario(x, impl, expect)
   },
 )
 
-async function testPassiveClientScenario(data: MlsGroupState, impl: CiphersuiteImpl) {
+async function testPassiveClientScenario(data: MlsGroupState, impl: CiphersuiteImpl, expect: ExpectStatic) {
   const kp = mlsMessageDecoder(hexToBytes(data.key_package), 0)
 
   if (kp === undefined || kp[0].wireformat !== wireformats.mls_key_package)
     throw new Error("Could not decode KeyPackage")
-  await verifyKeys(data, kp[0].keyPackage, impl)
+  await verifyKeys(data, kp[0].keyPackage, impl, expect)
 
   const welcome = mlsMessageDecoder(hexToBytes(data.welcome), 0)
 
@@ -128,7 +129,7 @@ async function testPassiveClientScenario(data: MlsGroupState, impl: CiphersuiteI
   }
 }
 
-async function verifyKeys(data: MlsGroupState, kp: KeyPackage, impl: CiphersuiteImpl) {
+async function verifyKeys(data: MlsGroupState, kp: KeyPackage, impl: CiphersuiteImpl, expect: ExpectStatic) {
   const hpke = await hpkeKeysMatch(kp.leafNode.hpkePublicKey, hexToBytes(data.encryption_priv), impl.hpke)
   expect(hpke).toBe(true)
 

@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { Credential } from "../../src/credential.js"
 import { CiphersuiteName, ciphersuites } from "../../src/crypto/ciphersuite.js"
@@ -14,11 +15,11 @@ import { defaultProposalTypes } from "../../src/defaultProposalType.js"
 import { unsafeTestingAuthenticationService } from "../../src/authenticationService.js"
 import { createCommitEnsureNoMutation } from "./common.js"
 
-test.concurrent.each(Object.keys(ciphersuites))(`Custom Extensions %s`, async (cs) => {
-  await customExtensionTest(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))(`Custom Extensions %s`, async (cs, { expect }) => {
+  await customExtensionTest(cs as CiphersuiteName, expect)
 })
 
-async function customExtensionTest(cipherSuite: CiphersuiteName) {
+async function customExtensionTest(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const customExtensionType: number = 7

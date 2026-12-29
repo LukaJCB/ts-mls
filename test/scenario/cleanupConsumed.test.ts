@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 
 import { createApplicationMessage } from "../../src/createMessage.js"
@@ -19,11 +20,11 @@ import { wireformats } from "../../src/wireformat.js"
 import { unsafeTestingAuthenticationService } from "../../src/authenticationService.js"
 import { createCommitEnsureNoMutation, processMessageEnsureNoMutation } from "./common.js"
 
-test.concurrent.each(Object.keys(ciphersuites))(`Cleanup consumed values %s`, async (cs) => {
-  await cleanup(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))(`Cleanup consumed values %s`, async (cs, { expect }) => {
+  await cleanup(cs as CiphersuiteName, expect)
 })
 
-async function cleanup(cipherSuite: CiphersuiteName) {
+async function cleanup(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -150,6 +151,6 @@ async function cleanup(cipherSuite: CiphersuiteName) {
   //bob can no longer decrypt the message
   await expect(receiveMessageFn(aliceCreateMessageResult1.message)).rejects.toThrow(CryptoError)
 
-  await checkHpkeKeysMatch(bobProcessMessageResult3.newState, impl)
-  await checkHpkeKeysMatch(aliceCreateMessageResult2.newState, impl)
+  await checkHpkeKeysMatch(bobProcessMessageResult3.newState, impl, expect)
+  await checkHpkeKeysMatch(aliceCreateMessageResult2.newState, impl, expect)
 }

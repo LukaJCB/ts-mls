@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { unsafeTestingAuthenticationService } from "../../src/authenticationService.js"
 import { ClientState, clientStateEncoder, createGroup, getOwnLeafNode, joinGroup } from "../../src/clientState.js"
 import { decode } from "../../src/codec/tlsDecoder.js"
@@ -30,19 +31,25 @@ const customTypes = [0x0008, 0x000a, 0xf000]
 const unsupportedTypes = [...customTypes, greaseValues[0]]
 const customProposal = (proposalType = 0xf000): ProposalCustom => ({ proposalType, proposalData: new Uint8Array([42]) })
 
-test.concurrent.each(Object.keys(ciphersuites))("Custom proposal validation standalone %s", async (cs) => {
-  await unsupportedStandaloneProposalTest(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))("Custom proposal validation standalone %s", async (cs, { expect }) => {
+  await unsupportedStandaloneProposalTest(cs as CiphersuiteName, expect)
 })
-test.concurrent.each(Object.keys(ciphersuites))("Custom proposal validation commit %s", async (cs) => {
-  await unsupportedCommitProposalTest(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))("Custom proposal validation commit %s", async (cs, { expect }) => {
+  await unsupportedCommitProposalTest(cs as CiphersuiteName, expect)
 })
 
-test.concurrent.each(Object.keys(ciphersuites))("Custom proposal validation membership exceptions %s", async (cs) => {
-  await customProposalMembershipExceptionsTest(cs as CiphersuiteName)
-})
-test.concurrent.each(Object.keys(ciphersuites))("Custom proposal validation external commit fails %s", async (cs) => {
-  await externalCommitCustomProposalTest(cs as CiphersuiteName)
-})
+test.concurrent.for(Object.keys(ciphersuites))(
+  "Custom proposal validation membership exceptions %s",
+  async (cs, { expect }) => {
+    await customProposalMembershipExceptionsTest(cs as CiphersuiteName, expect)
+  },
+)
+test.concurrent.for(Object.keys(ciphersuites))(
+  "Custom proposal validation external commit fails %s",
+  async (cs, { expect }) => {
+    await externalCommitCustomProposalTest(cs as CiphersuiteName, expect)
+  },
+)
 
 async function setup(cipherSuite: CiphersuiteName, aliceTypes: number[], bobTypes: number[]) {
   const impl = await getCiphersuiteImpl(cipherSuite)
@@ -77,7 +84,7 @@ async function setup(cipherSuite: CiphersuiteName, aliceTypes: number[], bobType
   return { context, aliceGroup, bobGroup, makeKeyPackage }
 }
 
-async function unsupportedStandaloneProposalTest(cipherSuite: CiphersuiteName) {
+async function unsupportedStandaloneProposalTest(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   // GREASE in capabilities must not be mistaken for support for an actual proposal.
   const { context, aliceGroup, bobGroup } = await setup(cipherSuite, [greaseValues[0]], unsupportedTypes)
   const before = encode(clientStateEncoder, aliceGroup)
@@ -97,7 +104,7 @@ async function unsupportedStandaloneProposalTest(cipherSuite: CiphersuiteName) {
   }
 }
 
-async function unsupportedCommitProposalTest(cipherSuite: CiphersuiteName) {
+async function unsupportedCommitProposalTest(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const { context, aliceGroup, bobGroup } = await setup(cipherSuite, unsupportedTypes, [greaseValues[0]])
   const aliceBefore = encode(clientStateEncoder, aliceGroup)
   const bobBefore = encode(clientStateEncoder, bobGroup)
@@ -133,7 +140,7 @@ async function unsupportedCommitProposalTest(cipherSuite: CiphersuiteName) {
   expect(encode(clientStateEncoder, aliceGroup)).toStrictEqual(aliceBefore)
 }
 
-async function customProposalMembershipExceptionsTest(cipherSuite: CiphersuiteName) {
+async function customProposalMembershipExceptionsTest(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const { context, aliceGroup, bobGroup, makeKeyPackage } = await setup(cipherSuite, [0xf000], [0xf000])
   const charlie = await makeKeyPackage("charlie", [])
   // A newly added member receives a Welcome and does not process this proposal.
@@ -167,10 +174,10 @@ async function customProposalMembershipExceptionsTest(cipherSuite: CiphersuiteNa
   const removed = await processMessage({ context, state: joined, message: committed.commit })
   expect(removed.newState.groupActiveState.kind).toBe("removedFromGroup")
   const continued = await processMessage({ context, state: updatedBob.newState, message: committed.commit })
-  await testEveryoneCanMessageEveryone([committed.newState, continued.newState], context.cipherSuite)
+  await testEveryoneCanMessageEveryone([committed.newState, continued.newState], context.cipherSuite, expect)
 }
 
-async function externalCommitCustomProposalTest(cipherSuite: CiphersuiteName) {
+async function externalCommitCustomProposalTest(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const { context, aliceGroup, makeKeyPackage } = await setup(cipherSuite, customTypes, customTypes)
   const charlie = await makeKeyPackage("charlie", customTypes)
   const groupInfo = await createGroupInfoWithExternalPubAndRatchetTree(aliceGroup, [], context.cipherSuite)

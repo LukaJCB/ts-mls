@@ -128,6 +128,6 @@ describe("Custom crypto provider", () => {
 
     expect(charlieGroup.keySchedule.epochAuthenticator).toStrictEqual(aliceGroup.keySchedule.epochAuthenticator)
 
-    await testEveryoneCanMessageEveryone([aliceGroup, bobGroup, charlieGroup], impl)
+    await testEveryoneCanMessageEveryone([aliceGroup, bobGroup, charlieGroup], impl, expect)
   })
 })

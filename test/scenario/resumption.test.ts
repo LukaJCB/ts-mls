@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { branchGroup, joinGroupFromBranch } from "../../src/resumption.js"
 import { Credential } from "../../src/credential.js"
@@ -12,11 +13,11 @@ import { createCommitEnsureNoMutation, testEveryoneCanMessageEveryone } from "./
 import { defaultProposalTypes } from "../../src/defaultProposalType.js"
 import { unsafeTestingAuthenticationService } from "../../src/authenticationService.js"
 
-test.concurrent.each(Object.keys(ciphersuites))(`Resumption %s`, async (cs) => {
-  await resumption(cs as CiphersuiteName)
+test.concurrent.for(Object.keys(ciphersuites))(`Resumption %s`, async (cs, { expect }) => {
+  await resumption(cs as CiphersuiteName, expect)
 })
 
-async function resumption(cipherSuite: CiphersuiteName) {
+async function resumption(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const impl = await getCiphersuiteImpl(cipherSuite)
 
   const aliceCredential: Credential = {
@@ -110,7 +111,7 @@ async function resumption(cipherSuite: CiphersuiteName) {
     ratchetTree: aliceGroup.ratchetTree,
   })
 
-  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl)
-  await checkHpkeKeysMatch(aliceGroup, impl)
-  await checkHpkeKeysMatch(bobGroup, impl)
+  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl, expect)
+  await checkHpkeKeysMatch(aliceGroup, impl, expect)
+  await checkHpkeKeysMatch(bobGroup, impl, expect)
 }

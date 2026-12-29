@@ -62,9 +62,9 @@ async function setup() {
   return { impl, context, admin, aliceState, bobState, makeKeyPackage }
 }
 
-test.concurrent.each(["new_member_proposal", "external"] as const)(
+test.concurrent.for(["new_member_proposal", "external"] as const)(
   "Rejects a future-epoch Add from %s before invoking the callback",
-  async (senderType) => {
+  async (senderType, { expect }) => {
     const { impl, context, admin, aliceState, bobState, makeKeyPackage } = await setup()
     const charlie = await makeKeyPackage("charlie")
     const propose = (groupInfo: GroupInfo) =>

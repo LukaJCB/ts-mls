@@ -1,3 +1,4 @@
+import type { ExpectStatic } from "vitest"
 import { createGroup, joinGroup } from "../../src/clientState.js"
 import { createApplicationMessage, createProposal } from "../../src/createMessage.js"
 import { Credential } from "../../src/credential.js"
@@ -26,17 +27,20 @@ import { MlsFramedMessage } from "../../src/message.js"
 import { zeroOutUint8Array } from "../../src/util/byteArray.js"
 
 describe("Out of order message processing by epoch", () => {
-  test.concurrent.each(Object.keys(ciphersuites))(`Out of order epoch %s`, async (cs) => {
-    await epochOutOfOrder(cs as CiphersuiteName)
+  test.concurrent.for(Object.keys(ciphersuites))(`Out of order epoch %s`, async (cs, { expect }) => {
+    await epochOutOfOrder(cs as CiphersuiteName, expect)
   })
 
-  test.concurrent.each(Object.keys(ciphersuites))(`Out of order epoch random %s`, async (cs) => {
-    await epochOutOfOrderRandom(cs as CiphersuiteName, defaultKeyRetentionConfig.retainKeysForEpochs)
+  test.concurrent.for(Object.keys(ciphersuites))(`Out of order epoch random %s`, async (cs, { expect }) => {
+    await epochOutOfOrderRandom(cs as CiphersuiteName, defaultKeyRetentionConfig.retainKeysForEpochs, expect)
   })
 
-  test.concurrent.each(Object.keys(ciphersuites))(`Out of order epoch limit reached fails %s`, async (cs) => {
-    await epochOutOfOrderLimitFails(cs as CiphersuiteName, 3)
-  })
+  test.concurrent.for(Object.keys(ciphersuites))(
+    `Out of order epoch limit reached fails %s`,
+    async (cs, { expect }) => {
+      await epochOutOfOrderLimitFails(cs as CiphersuiteName, 3, expect)
+    },
+  )
 
   test.each([false, true])(
     "retains delayed messages after zeroing consumed commit buffers (public commit: %s)",
@@ -68,7 +72,7 @@ describe("Out of order message processing by epoch", () => {
         message: commit.commit,
       })
       bobAfterCommit.consumed.forEach(zeroOutUint8Array)
-      await testEveryoneCanMessageEveryone([received.newState, bobAfterCommit.newState], impl)
+      await testEveryoneCanMessageEveryone([received.newState, bobAfterCommit.newState], impl, expect)
     },
   )
 
@@ -111,7 +115,7 @@ describe("Out of order message processing by epoch", () => {
       }),
     ).rejects.toThrow(new ValidationError("Cannot process message, epoch too old"))
 
-    await testEveryoneCanMessageEveryone([processedCommit.newState, commit.newState], impl)
+    await testEveryoneCanMessageEveryone([processedCommit.newState, commit.newState], impl, expect)
   })
 })
 
@@ -195,7 +199,7 @@ async function setupTestParticipants(
   return { aliceGroup, bobGroup, impl, clientConfig }
 }
 
-async function epochOutOfOrder(cipherSuite: CiphersuiteName) {
+async function epochOutOfOrder(cipherSuite: CiphersuiteName, expect: ExpectStatic) {
   const {
     aliceGroup: initialAliceGroup,
     bobGroup: initialBobGroup,
@@ -374,10 +378,10 @@ async function epochOutOfOrder(cipherSuite: CiphersuiteName) {
     }),
   ).rejects.toThrow(ValidationError)
 
-  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl)
+  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl, expect)
 }
 
-async function epochOutOfOrderRandom(cipherSuite: CiphersuiteName, totalMessages: number) {
+async function epochOutOfOrderRandom(cipherSuite: CiphersuiteName, totalMessages: number, expect: ExpectStatic) {
   const {
     aliceGroup: initialAliceGroup,
     bobGroup: initialBobGroup,
@@ -443,10 +447,10 @@ async function epochOutOfOrderRandom(cipherSuite: CiphersuiteName, totalMessages
     bobGroup = bobProcessMessageResult.newState
   }
 
-  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl)
+  await testEveryoneCanMessageEveryone([aliceGroup, bobGroup], impl, expect)
 }
 
-async function epochOutOfOrderLimitFails(cipherSuite: CiphersuiteName, totalMessages: number) {
+async function epochOutOfOrderLimitFails(cipherSuite: CiphersuiteName, totalMessages: number, expect: ExpectStatic) {
   const retainConfig = { ...defaultKeyRetentionConfig, retainKeysForEpochs: totalMessages - 1 }
   const {
     aliceGroup: initialAliceGroup,
