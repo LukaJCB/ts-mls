@@ -111,7 +111,7 @@ export async function makeNobleSignatureImpl(alg: SignatureAlgorithm): Promise<S
           },
           async keygen() {
             const signKey = p256.utils.randomSecretKey()
-            return { signKey, publicKey: p256.getPublicKey(signKey) }
+            return { signKey, publicKey: p256.getPublicKey(signKey, false) }
           },
         }
       } catch (err) {
@@ -132,7 +132,7 @@ export async function makeNobleSignatureImpl(alg: SignatureAlgorithm): Promise<S
           },
           async keygen() {
             const signKey = p384.utils.randomSecretKey()
-            return { signKey, publicKey: p384.getPublicKey(signKey) }
+            return { signKey, publicKey: p384.getPublicKey(signKey, false) }
           },
         }
       } catch (err) {
@@ -153,7 +153,7 @@ export async function makeNobleSignatureImpl(alg: SignatureAlgorithm): Promise<S
           },
           async keygen() {
             const signKey = p521.utils.randomSecretKey()
-            return { signKey, publicKey: p521.getPublicKey(signKey) }
+            return { signKey, publicKey: p521.getPublicKey(signKey, false) }
           },
         }
       } catch (err) {
