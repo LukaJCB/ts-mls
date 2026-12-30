@@ -21,17 +21,3 @@ updates:
     schedule:
       interval: "weekly"
     target-branch: "main"
-
-  - package-ecosystem: "npm"
-    directory: "/"
-    schedule:
-      interval: "daily"
-    cooldown:
-      default-days: 2
-    target-branch: "1.x"
-
-  - package-ecosystem: "github-actions"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-    target-branch: "1.x"
