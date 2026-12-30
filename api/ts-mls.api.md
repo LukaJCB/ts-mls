@@ -145,6 +145,7 @@ export interface ClientConfig {
     maxConcurrentCryptoOperations?: number;
     // (undocumented)
     paddingConfig: PaddingConfig;
+    pathNotRequiredProposalTypes?: readonly number[];
 }
 
 // @public (undocumented)

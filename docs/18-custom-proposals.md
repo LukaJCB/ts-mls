@@ -192,3 +192,4 @@ processCommitResult.consumed.forEach(zeroOutUint8Array)
 - **Application Semantics**: The MLS protocol doesn't interpret custom proposals—your application defines what they mean and how to validate them.
 - **Validation in Callbacks**: Use the callback parameter in `processMessage` to inspect and validate custom proposals before accepting them.
 - **Commit Required**: Custom proposals must be committed before they take effect, just like standard proposals.
+- **Update Path**: By default, a commit that contains a custom proposal must have an update path. If a proposal type doesn't require one (for example AppDataUpdate in draft-ietf-mls-extensions), list it in `pathNotRequiredProposalTypes` in the `ClientConfig`. All members should use the same list, otherwise some of them reject commits without a path.
