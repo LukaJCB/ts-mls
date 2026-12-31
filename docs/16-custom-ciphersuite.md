@@ -113,7 +113,7 @@ let aliceGroup = await createGroup({
 
 - **Ciphersuite Components**: A ciphersuite consists of hash, HPKE, signature, KDF, and RNG implementations.
 - **Custom Ciphersuite IDs**: Use IDs in the application-specific range (0xF000-0xFFFF) to avoid conflicts.
-- **Algorithm Requirements**: Your custom implementations must fulfill the interface contracts for security and correctness.
+- **Algorithm Requirements**: Your custom implementations must fulfill the interface contracts for security and correctness. If you supply a custom HPKE implementation, `hpke.importPublicKey` must reject invalid keys.
 - **Blake3**: This example uses Blake3, a modern cryptographic hash function that's faster than SHA-256 while maintaining security.
 - **Reusing Primitives**: You can reuse standard implementations (HPKE, signatures, KDF, RNG) while customizing specific components.
 - **Testing**: Thoroughly test custom ciphersuites to ensure they meet security requirements and perform correctly.

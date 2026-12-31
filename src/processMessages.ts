@@ -6,7 +6,6 @@ import {
   nextEpochContext,
   processProposal,
 } from "./clientState.js"
-import { throwIfDefined } from "./validation.js"
 import { GroupActiveState } from "./groupActiveState.js"
 import { applyUpdatePathSecret } from "./createCommit.js"
 import { CiphersuiteImpl } from "./crypto/ciphersuite.js"
@@ -47,13 +46,7 @@ import { contentTypes } from "./contentType.js"
 import { AuthenticationService } from "./authenticationService.js"
 import type { MlsContext } from "./mlsContext.js"
 import { ClientConfig, defaultClientConfig } from "./clientConfig.js"
-import { defaultLifetimeConfig } from "./lifetimeConfig.js"
-import { KeyPackage } from "./keyPackage.js"
-import { ProposalAdd } from "./proposal.js"
-import { defaultProposalTypes } from "./defaultProposalType.js"
-import { findExtension } from "./extension.js"
-import { defaultExtensionTypes } from "./defaultExtensionType.js"
-import { validateKeyPackage } from "./validationStructural.js"
+export { processKeyPackage } from "./preparedAdd.js"
 
 /** @public */
 export type ProcessMessageResult =
@@ -561,43 +554,4 @@ export async function processMessage(params: {
       privateMessage: message.privateMessage,
       callback: action,
     })
-}
-
-/** @public */
-export async function processKeyPackage(params: {
-  context: MlsContext
-  state: ClientState
-  keyPackage: KeyPackage
-}): Promise<ProposalAdd> {
-  const requiredCapabilities = findExtension(
-    defaultExtensionTypes.required_capabilities,
-    params.state.groupContext.extensions,
-  )
-
-  throwIfDefined(
-    await validateKeyPackage(
-      params.keyPackage,
-      params.state.groupContext,
-      requiredCapabilities,
-      false,
-      params.context.clientConfig?.lifetimeConfig ?? defaultLifetimeConfig,
-      params.context.cipherSuite.signature,
-    ),
-  )
-
-  const credentialValid = await params.context.authService.validateCredentialBatch([
-    [
-      {
-        credential: params.keyPackage.leafNode.credential,
-        signaturePublicKey: params.keyPackage.leafNode.signaturePublicKey,
-      },
-    ],
-  ])
-  if (credentialValid.kind === "error")
-    throw new ValidationError(`Could not validate credential: ${credentialValid.error}`)
-
-  return {
-    proposalType: defaultProposalTypes.add,
-    add: { keyPackage: params.keyPackage },
-  }
 }

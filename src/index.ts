@@ -84,6 +84,8 @@ export {
   type ProcessMessageResult,
 } from "./processMessages.js"
 
+export { prepareAdd, type PrepareAddParams, type PreparedAdd } from "./preparedAdd.js"
+
 export {
   branchGroup,
   joinGroupFromBranch,

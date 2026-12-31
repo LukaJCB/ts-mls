@@ -66,6 +66,7 @@ export interface Hpke {
     aad?: Uint8Array,
   ): Promise<{ ct: Uint8Array; enc: Uint8Array }>
   importPrivateKey(k: Uint8Array): Promise<PrivateKey>
+  /** Imports a recipient key and rejects keys that fail the KEM's public-key checks. */
   importPublicKey(k: Uint8Array): Promise<PublicKey>
   exportPublicKey(k: PublicKey): Promise<Uint8Array>
   exportPrivateKey(k: PrivateKey): Promise<Uint8Array>

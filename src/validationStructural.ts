@@ -11,6 +11,8 @@ import { RequiredCapabilities } from "./requiredCapabilities.js"
 import { CryptoVerificationError, MlsError, ValidationError } from "./mlsError.js"
 import { Capabilities } from "./capabilities.js"
 import { leafNodeExtensionsListedInCapabilities } from "./extension.js"
+import { CiphersuiteImpl } from "./crypto/ciphersuite.js"
+import { Hpke, PublicKey } from "./crypto/hpke.js"
 import { Signature } from "./crypto/signature.js"
 import { LifetimeConfig } from "./lifetimeConfig.js"
 import { validateLifetime } from "./lifetime.js"
@@ -86,8 +88,22 @@ export async function validateLeafNodeKeyPackage(
   if (commonError !== undefined) return commonError
 }
 
+export async function importKeyPackageInitKey(
+  keyPackage: KeyPackage,
+  groupCipherSuite: number,
+  hpke: Hpke,
+): Promise<PublicKey> {
+  if (keyPackage.cipherSuite !== groupCipherSuite) throw new ValidationError("Invalid CipherSuite")
+
+  try {
+    return await hpke.importPublicKey(keyPackage.initKey)
+  } catch (cause) {
+    throw new ValidationError("Invalid KeyPackage init_key", { cause })
+  }
+}
+
 /**
- * Validates a KeyPackage according to section 10.1.:
+ * Performs the remaining KeyPackage checks from section 10.1 after importing the init key.
  * The validity of a KeyPackage needs to be verified at a few stages:
  *   When a KeyPackage is downloaded by a group member, before it is used to add the client to the group
  *   When a KeyPackage is received by a group member in an Add message
@@ -104,10 +120,8 @@ export async function validateKeyPackage(
   requiredCapabilities: RequiredCapabilities | undefined,
   sentByClient: boolean,
   config: LifetimeConfig,
-  s: Signature,
+  { signature: s, hpke }: CiphersuiteImpl,
 ): Promise<MlsError | undefined> {
-  if (kp.cipherSuite !== groupContext.cipherSuite) return new ValidationError("Invalid CipherSuite")
-
   if (kp.version !== groupContext.version) return new ValidationError("Invalid mls version")
 
   const leafNodeError = await validateLeafNodeKeyPackage(kp.leafNode, requiredCapabilities, sentByClient, config, s)
@@ -121,6 +135,12 @@ export async function validateKeyPackage(
 
   if (constantTimeEqual(kp.initKey, kp.leafNode.hpkePublicKey))
     return new ValidationError("Cannot have identicial init and encryption keys")
+
+  try {
+    await hpke.importPublicKey(kp.leafNode.hpkePublicKey)
+  } catch (cause) {
+    return new ValidationError("Invalid KeyPackage leaf_node.encryption_key", { cause })
+  }
 }
 
 export function capabiltiesAreSupported(caps: RequiredCapabilities, cs: Capabilities): boolean {

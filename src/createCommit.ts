@@ -12,7 +12,7 @@ import {
 import { GroupActiveState } from "./groupActiveState.js"
 import { CiphersuiteImpl } from "./crypto/ciphersuite.js"
 import { protocolVersions } from "./protocolVersion.js"
-import { decryptWithLabel } from "./crypto/hpke.js"
+import { decryptWithLabel, PublicKey } from "./crypto/hpke.js"
 import {
   createContentCommitSignature,
   createConfirmationTag,
@@ -37,6 +37,7 @@ import { protectPublicMessage } from "./messageProtectionPublic.js"
 import { pathToPathSecrets } from "./pathSecrets.js"
 import { mergePrivateKeyPaths, updateLeafKey, toPrivateKeyPath, PrivateKeyPath } from "./privateKeyPath.js"
 import { Proposal, ProposalExternalInit } from "./proposal.js"
+import { PreparedAdd, resolvePreparedAdd } from "./preparedAdd.js"
 import { defaultProposalTypes } from "./defaultProposalType.js"
 import { defaultExtensionTypes } from "./defaultExtensionType.js"
 import { ProposalOrRef, proposalOrRefTypes } from "./proposalOrRefType.js"
@@ -89,7 +90,7 @@ export interface CreateCommitResult {
 /** @public */
 export interface CreateCommitOptions {
   wireAsPublicMessage?: boolean
-  extraProposals?: Proposal[]
+  extraProposals?: (Proposal | PreparedAdd)[]
   ratchetTreeExtension?: boolean
   groupInfoExtensions?: GroupInfoExtension[]
   authenticatedData?: Uint8Array
@@ -121,7 +122,7 @@ export async function createCommitInternal(
 
   const wireformat = wireAsPublicMessage ? "mls_public_message" : "mls_private_message"
 
-  const allProposals = bundleAllProposals(state, extraProposals)
+  const { allProposals, preparedInitKeys } = bundleAllProposals(state, context, extraProposals)
   const mutableTree = state.ratchetTree.slice()
 
   const res = await applyProposals(
@@ -136,6 +137,7 @@ export async function createCommitInternal(
     true,
     cipherSuite,
     pskState !== undefined,
+    preparedInitKeys,
   )
 
   if (res.additionalResult.kind === "externalCommit") throw new UsageError("Cannot create externalCommit as a member")
@@ -315,18 +317,23 @@ export async function createCommit(params: CreateCommitParams): Promise<CreateCo
   return createCommitInternal(params)
 }
 
-function bundleAllProposals(state: ClientState, extraProposals: Proposal[]): ProposalOrRef[] {
+function bundleAllProposals(state: ClientState, context: MlsContext, extraProposals: (Proposal | PreparedAdd)[]) {
   const refs: ProposalOrRef[] = Object.keys(state.unappliedProposals).map((p) => ({
     proposalOrRefType: proposalOrRefTypes.reference,
     reference: base64ToBytes(p),
   }))
 
-  const proposals: ProposalOrRef[] = extraProposals.map((p) => ({
-    proposalOrRefType: proposalOrRefTypes.proposal,
-    proposal: p,
-  }))
+  const preparedInitKeys = new WeakMap<Proposal, PublicKey>()
+  const proposals: ProposalOrRef[] = extraProposals.map((p) => {
+    if ("proposal" in p) {
+      const { proposal, importedInitKey } = resolvePreparedAdd(p, context, state)
+      preparedInitKeys.set(proposal, importedInitKey)
+      return { proposalOrRefType: proposalOrRefTypes.proposal, proposal }
+    }
+    return { proposalOrRefType: proposalOrRefTypes.proposal, proposal: p }
+  })
 
-  return [...refs, ...proposals]
+  return { allProposals: [...refs, ...proposals], preparedInitKeys }
 }
 
 async function createWelcome(
@@ -353,7 +360,7 @@ async function createWelcome(
       ? await mapWithConcurrency(
           res.additionalResult.addedLeafNodes,
           maxConcurrentCryptoOperations,
-          ([leafNodeIndex, keyPackage]) => {
+          ([leafNodeIndex, keyPackage, importedInitKey]) => {
             return createEncryptedGroupSecrets(
               tree,
               leafNodeIndex,
@@ -361,6 +368,7 @@ async function createWelcome(
               pathSecrets,
               cs,
               keyPackage,
+              importedInitKey,
               encryptedGroupInfo,
               epochSecrets,
               res,
@@ -385,15 +393,15 @@ async function createEncryptedGroupSecrets(
   pathSecrets: PathSecret[],
   cs: CiphersuiteImpl,
   keyPackage: KeyPackage,
+  importedInitKey: PublicKey,
   encryptedGroupInfo: Uint8Array,
   epochSecrets: EpochSecrets,
   res: ApplyProposalsResult,
 ) {
   const nodeIndex = firstCommonAncestor(tree, leafNodeIndex, toLeafIndex(state.privatePath.leafIndex))
   const pathSecret = pathSecrets.find((ps) => ps.nodeIndex === nodeIndex)
-  const pk = await cs.hpke.importPublicKey(keyPackage.initKey)
   const egs = await encryptGroupSecrets(
-    pk,
+    importedInitKey,
     encryptedGroupInfo,
     { joinerSecret: epochSecrets.joinerSecret, pathSecret: pathSecret?.secret, psks: res.pskIds },
     cs.hpke,

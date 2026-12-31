@@ -31,7 +31,8 @@ import { UpdatePathNode } from "./updatePath.js"
 import { ValidationError } from "./mlsError.js"
 import { LeafChange } from "./leafChange.js"
 import { ClientConfig } from "./clientConfig.js"
-import { Signature } from "./crypto/signature.js"
+import { CiphersuiteImpl } from "./crypto/ciphersuite.js"
+import { PublicKey } from "./crypto/hpke.js"
 import { GroupContext } from "./groupContext.js"
 import { groupContextExtensionsSupportedByCapabilities, GroupContextExtension } from "./extension.js"
 
@@ -58,6 +59,7 @@ export interface LeafValidationInput {
     keyPackage: KeyPackage
     authenticated: boolean
     sentByClient: boolean
+    importedInitKey: PublicKey
   }[]
   leafChanges: Map<LeafIndex, LeafChange>
   removals: Set<LeafIndex>
@@ -78,7 +80,7 @@ export async function validateProposalsExtractAuthIndices(
   effectiveGroupContextExtensions: GroupContextExtension[],
   config: ClientConfig,
   batchSize: number,
-  s: Signature,
+  cs: CiphersuiteImpl,
 ): Promise<AuthIndices> {
   const proposedCredentialTypes = new Set<number>()
   const hpkeKeys = new Set<string>()
@@ -97,7 +99,7 @@ export async function validateProposalsExtractAuthIndices(
 
   for (const [index, add] of leafValidationInput.adds.entries()) {
     throwIfDefined(
-      await validateKeyPackage(add.keyPackage, groupContext, requiredCaps, add.sentByClient, config.lifetimeConfig, s),
+      await validateKeyPackage(add.keyPackage, groupContext, requiredCaps, add.sentByClient, config.lifetimeConfig, cs),
     )
     const ln = add.keyPackage.leafNode
     addCredentialsAndKeysCheckSupport(proposedCredentialTypes, ln, hpkeKeys, effectiveGroupContextExtensions)
@@ -119,7 +121,13 @@ export async function validateProposalsExtractAuthIndices(
   for (const [senderLeafIndex, update] of leafValidationInput.leafChanges.entries()) {
     const ln = update.newLeafNode
     throwIfDefined(
-      await validateLeafNodeUpdateOrCommit(update.newLeafNode, senderLeafIndex, requiredCaps, groupContext, s),
+      await validateLeafNodeUpdateOrCommit(
+        update.newLeafNode,
+        senderLeafIndex,
+        requiredCaps,
+        groupContext,
+        cs.signature,
+      ),
     )
 
     addCredentialsAndKeysCheckSupport(proposedCredentialTypes, ln, hpkeKeys, effectiveGroupContextExtensions)

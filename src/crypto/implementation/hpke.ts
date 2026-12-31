@@ -45,7 +45,18 @@ export async function makeGenericHpke(hpkealg: HpkeAlgorithm, aead: Aead, cs: Ci
       return (await cs.kem.deserializePrivateKey(bytesToArrayBuffer(key))) as PrivateKey
     },
     async importPublicKey(k) {
-      return (await cs.kem.deserializePublicKey(bytesToArrayBuffer(k))) as PublicKey
+      const key = (await cs.kem.deserializePublicKey(bytesToArrayBuffer(k))) as PublicKey
+      switch (hpkealg.kem) {
+        case "DHKEM-P256-HKDF-SHA256":
+        case "DHKEM-P384-HKDF-SHA384":
+        case "DHKEM-P521-HKDF-SHA512":
+          // WebCrypto checks the point when the key is imported
+          return key
+      }
+
+      // These KEMs complete the public-key checks during encapsulation
+      await cs.kem.encap({ recipientPublicKey: key })
+      return key
     },
     async exportPublicKey(k) {
       return new Uint8Array(await cs.kem.serializePublicKey(k))

@@ -1,5 +1,6 @@
 import { AuthenticatedContent, makeProposalRef } from "./authenticatedContent.js"
 import { CiphersuiteImpl } from "./crypto/ciphersuite.js"
+import { Hpke, PublicKey } from "./crypto/hpke.js"
 import { Hash } from "./crypto/hash.js"
 import {
   extensionsEqual,
@@ -122,7 +123,7 @@ import {
 } from "./validationTreeContext.js"
 import { ExternalSender } from "./externalSender.js"
 import { LeafChange } from "./leafChange.js"
-import { supportsNonDefaultProposalType } from "./validationStructural.js"
+import { importKeyPackageInitKey, supportsNonDefaultProposalType } from "./validationStructural.js"
 import { getLeafNode } from "./getLeafNodeAt.js"
 
 /** @public */
@@ -312,8 +313,10 @@ export interface ApplyProposalsResult {
   removedLeaves: LeafIndex[]
 }
 
+type AddedLeafNode = [leafIndex: LeafIndex, keyPackage: KeyPackage, importedInitKey: PublicKey]
+
 type ApplyProposalsData =
-  | { kind: "memberCommit"; addedLeafNodes: [LeafIndex, KeyPackage][]; extensions: GroupContextExtension[] | undefined }
+  | { kind: "memberCommit"; addedLeafNodes: AddedLeafNode[]; extensions: GroupContextExtension[] | undefined }
   | { kind: "externalCommit"; externalInitSecret: Uint8Array; newMemberLeafIndex: LeafIndex }
   | { kind: "reinit"; reinit: Reinit }
 
@@ -343,15 +346,23 @@ type PreprocessedProposals = {
     }
 )
 
-function preprocessProposals(
+async function preprocessProposals(
   proposals: ProposalOrRef[],
   updatePath: { path: UpdatePath; authenticated: boolean } | undefined,
   committerLeafIndex: LeafIndex | undefined,
   tree: RatchetTree,
   unappliedProposals: UnappliedProposals,
+  groupCipherSuite: number,
   sentByClient: boolean,
-): PreprocessedProposals {
-  const adds = new Array<{ keyPackage: KeyPackage; authenticated: boolean; sentByClient: boolean }>()
+  hpke: Hpke,
+  preparedInitKeys?: WeakMap<Proposal, PublicKey>,
+): Promise<PreprocessedProposals> {
+  const adds = new Array<{
+    keyPackage: KeyPackage
+    authenticated: boolean
+    sentByClient: boolean
+    importedInitKey?: PublicKey
+  }>()
   const leafChanges = new Map<LeafIndex, LeafChange>()
   const removals = new Set<LeafIndex>()
   const psks = new Array<PSK>()
@@ -366,9 +377,16 @@ function preprocessProposals(
   function handleProposal(proposal: Proposal, inline: boolean, senderLeafIndex?: number) {
     if (isDefaultProposal(proposal)) {
       switch (proposal.proposalType) {
-        case defaultProposalTypes.add:
-          adds.push({ keyPackage: proposal.add.keyPackage, authenticated: !inline, sentByClient })
+        case defaultProposalTypes.add: {
+          const importedInitKey = inline ? preparedInitKeys?.get(proposal) : undefined
+          adds.push({
+            keyPackage: proposal.add.keyPackage,
+            authenticated: !inline || importedInitKey !== undefined,
+            sentByClient,
+            importedInitKey,
+          })
           break
+        }
         case defaultProposalTypes.update: {
           if (inline) {
             throw new ValidationError("Committer can't update themselves via proposal")
@@ -484,7 +502,7 @@ function preprocessProposals(
     }
     leafChanges.set(externalCommiterLeafIndex, leafChange)
     const leafValidation = {
-      adds,
+      adds: [],
       leafChanges,
       removals,
       groupContextExtensions: undefined,
@@ -531,9 +549,15 @@ function preprocessProposals(
   }
 
   const groupContextExtensions = gce !== undefined ? parseGce(gce.groupContextExtensions, !gce.inline) : undefined
+  const addsWithImportedKeys = []
+  for (const add of adds) {
+    const importedInitKey =
+      add.importedInitKey ?? (await importKeyPackageInitKey(add.keyPackage, groupCipherSuite, hpke))
+    addsWithImportedKeys.push({ ...add, importedInitKey })
+  }
 
   const leafValidation = {
-    adds,
+    adds: addsWithImportedKeys,
     leafChanges,
     removals,
     groupContextExtensions,
@@ -592,19 +616,23 @@ export async function applyProposals(
   sentByClient: boolean,
   cs: CiphersuiteImpl,
   isResumption = false,
+  preparedInitKeys?: WeakMap<Proposal, PublicKey>,
 ): Promise<ApplyProposalsResult> {
   const existingRequiredCapabilities = findExtension(
     defaultExtensionTypes.required_capabilities,
     state.groupContext.extensions,
   )
 
-  const processedProposals = preprocessProposals(
+  const processedProposals = await preprocessProposals(
     proposals,
     updatePath !== undefined ? { path: updatePath, authenticated: false } : undefined,
     committerLeafIndex,
     mutableTree,
     state.unappliedProposals,
+    state.groupContext.cipherSuite,
     sentByClient,
+    cs.hpke,
+    preparedInitKeys,
   )
 
   const zeroes: Uint8Array = new Uint8Array(cs.kdf.size)
@@ -625,7 +653,7 @@ export async function applyProposals(
     processedProposals.leafValidation.groupContextExtensions?.groupContextExtensions ?? state.groupContext.extensions,
     clientConfig,
     authService.batchSize,
-    cs.signature,
+    cs,
   )
 
   throwIfDefined(
@@ -685,7 +713,7 @@ async function deriveProposalsData(
   cs: CiphersuiteImpl,
   state: ClientState,
   mutableTree: RatchetTree,
-  addedLeafNodes: [LeafIndex, KeyPackage][],
+  addedLeafNodes: AddedLeafNode[],
   newExtensions: GroupContextExtension[] | undefined,
 ): Promise<ApplyProposalsData> {
   if (proposals.kind === "externalInit") {
@@ -1052,7 +1080,7 @@ function applyTreeMutations(
   mutableTree: RatchetTree,
   grouped: PreprocessedProposals,
 ): {
-  addedLeafNodes: [LeafIndex, KeyPackage][]
+  addedLeafNodes: AddedLeafNode[]
   updatedLeaves: LeafIndex[]
   removedLeaves: LeafIndex[]
 } {
@@ -1072,12 +1100,12 @@ function applyTreeMutations(
     removedLeaves.push(removed)
   }
 
-  const addedLeafNodes = new Array<[LeafIndex, KeyPackage]>(grouped.leafValidation.adds.length)
+  const addedLeafNodes = new Array<AddedLeafNode>(grouped.leafValidation.adds.length)
 
   for (const [index, add] of grouped.leafValidation.adds.entries()) {
     const leafNodeIndex = addLeafNodeMutable(mutableTree, add.keyPackage.leafNode)
     const leafIndex = nodeToLeafIndex(leafNodeIndex)
-    addedLeafNodes[index] = [leafIndex, add.keyPackage]
+    addedLeafNodes[index] = [leafIndex, add.keyPackage, add.importedInitKey]
     updatedLeaves.push(leafIndex)
   }
 
@@ -1145,8 +1173,13 @@ async function validateAddProposal(
   authService: AuthenticationService,
   impl: CiphersuiteImpl,
 ): Promise<void> {
+  const importedInitKey = await importKeyPackageInitKey(
+    proposal.add.keyPackage,
+    state.groupContext.cipherSuite,
+    impl.hpke,
+  )
   const validationInput = {
-    adds: [{ authenticated: false, sentByClient: false, keyPackage: proposal.add.keyPackage }],
+    adds: [{ authenticated: false, sentByClient: false, keyPackage: proposal.add.keyPackage, importedInitKey }],
     leafChanges: new Map(),
     removals: new Set<LeafIndex>(),
     groupContextExtensions: undefined,
@@ -1160,7 +1193,7 @@ async function validateAddProposal(
     state.groupContext.extensions,
     clientConfig,
     authService.batchSize,
-    impl.signature,
+    impl,
   )
 
   throwIfDefined(
@@ -1214,7 +1247,7 @@ async function validateUpdateProposal(
     groupContext.extensions,
     clientConfig,
     authService.batchSize,
-    impl.signature,
+    impl,
   )
 
   throwIfDefined(
@@ -1263,7 +1296,7 @@ async function validateGroupContextExtensionProposal(
     gce.groupContextExtensions,
     clientConfig,
     authService.batchSize,
-    cs.signature,
+    cs,
   )
 
   throwIfDefined(

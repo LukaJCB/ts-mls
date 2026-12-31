@@ -198,7 +198,7 @@ export interface CreateCommitOptions {
     // (undocumented)
     authenticatedData?: Uint8Array;
     // (undocumented)
-    extraProposals?: Proposal[];
+    extraProposals?: (Proposal | PreparedAdd)[];
     // (undocumented)
     groupInfoExtensions?: GroupInfoExtension[];
     // (undocumented)
@@ -827,7 +827,6 @@ export interface Hpke {
     }>;
     // (undocumented)
     importPrivateKey(k: Uint8Array): Promise<PrivateKey>;
-    // (undocumented)
     importPublicKey(k: Uint8Array): Promise<PublicKey>;
     // (undocumented)
     importSecret(privateKey: PrivateKey, exporterContext: Uint8Array, kemOutput: Uint8Array, length: number, info: Uint8Array): Promise<Uint8Array>;
@@ -1290,6 +1289,27 @@ interface ParentNode_2 {
     unmergedLeaves: number[];
 }
 export { ParentNode_2 as ParentNode }
+
+// @public
+export function prepareAdd(input: PrepareAddParams): Promise<PreparedAdd>;
+
+// @public (undocumented)
+export interface PrepareAddParams {
+    // (undocumented)
+    context: MlsContext;
+    // (undocumented)
+    keyPackage: KeyPackage;
+    // (undocumented)
+    state: ClientState;
+}
+
+// @public
+export interface PreparedAdd {
+    // (undocumented)
+    readonly importedInitKey: PublicKey;
+    // (undocumented)
+    readonly proposal: ProposalAdd;
+}
 
 // @public (undocumented)
 export type PrivateKey = CryptoKey & {
