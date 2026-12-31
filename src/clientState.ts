@@ -656,6 +656,7 @@ export async function applyProposals(
     processedProposals.allProposals.length === 0 ||
     processedProposals.allProposals.some(({ proposal }) => {
       const t = proposal.proposalType
+      if (!isDefaultProposal(proposal)) return !(clientConfig.pathNotRequiredProposalTypes ?? []).includes(t)
       return t !== defaultProposalTypes.add && t !== defaultProposalTypes.psk && t !== defaultProposalTypes.reinit
     })
 
