@@ -40,8 +40,8 @@ importers:
         specifier: 2.5.1
         version: 2.5.1
       '@noble/post-quantum':
-        specifier: 0.8.1
-        version: 0.8.1
+        specifier: 0.8.2
+        version: 0.8.2
       '@types/jest':
         specifier: 30.0.0
         version: 30.0.0
@@ -625,8 +625,8 @@ packages:
     resolution: {integrity: sha512-mhnBGOEFngMqupzVZ3fN0kiDrb5SMM9mXnG3FE4FlUSR+wRlaUr1P5GGvTc7aaiZfW5ZtDwPMILuy7IyNpIE4g==}
     engines: {node: '>= 20.19.0'}
 
-  '@noble/post-quantum@0.8.1':
-    resolution: {integrity: sha512-Z0xcFaLfURnLVOv5cr2a++ISaHxYd8a61lJAYjwMYfEWZvhC6tdaacSK5mIuLTnDEjVNq63CHJv9Y4Xm4rDdvg==}
+  '@noble/post-quantum@0.8.2':
+    resolution: {integrity: sha512-3E0/EBsEeqPSJJnksi9d7wSoDEcQn1wQDcgFtj7oNedjlJ/4dGXWcSWjueHEi96QrS6zqS0ZZmpwHbKeDWWUEg==}
     engines: {node: '>= 20.19.0'}
 
   '@oxc-parser/binding-android-arm-eabi@0.162.0':
@@ -3359,7 +3359,7 @@ snapshots:
 
   '@noble/hashes@2.5.1': {}
 
-  '@noble/post-quantum@0.8.1':
+  '@noble/post-quantum@0.8.2':
     dependencies:
       '@noble/curves': 2.5.2
       '@noble/hashes': 2.5.1
